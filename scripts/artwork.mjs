@@ -70,47 +70,40 @@ try {
     return canvas.toDataURL('image/webp', 0.92)
   })()`)).split(',')[1])
 
-  // 3. The social card. Time only passes when the script says so, and chance is fixed, so it comes out the same every time.
+  // 3. The social card: the cat on the page colour, without the house. Time only passes when the script says so, and chance is fixed,
+  // so it comes out the same every time.
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.requestAnimationFrame = () => 0
     let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647` })
-  await open(`${URL_}?at=counter_east`, 1200, 630)
+  await open(`${URL_}?room=living`, 1200, 630)
   for (let t = 0; !(await run('!!window.game')); t++) {
     if (t > 600) throw new Error(`The game did not load: ${await run(`document.getElementById('splash').textContent`)}`)
     await sleep(100)
   }
   await run(`(async () => {
-    const { world, chase } = game, { cat, things } = world
+    const { world, chase, light, renderer, scene, cat } = game, { x, y, z } = world.cat, { camera } = chase, canvas = renderer.domElement
     document.querySelectorAll('#app > :not(canvas)').forEach((e) => e.style.display = 'none')
-    game.cat.posing = false; game.show('playing')
+    for (const { root } of [game.house, game.things, game.effects, game.air]) root.visible = false
+    light.kept.visible = false // The house's shadow.
+    light.sun.intensity = 2.5 // The full sun bleaches the coat.
+    scene.background = null; renderer.setClearColor(0, 0)
+    canvas.style.background = 'radial-gradient(230px 34px at 885px 572px, rgb(59 42 34 / 0.55), transparent), radial-gradient(330px 70px at 910px 572px, rgb(59 42 34 / 0.25), transparent), #f0d9b8'
     game.ratio = 2; game.resize() // Twice the pixels, for smooth edges and fine fur.
+    // The cat sits three quarters on, with its tail towards us, and looks at the camera. A second and a half into the clip the head is level.
+    const side = 0.6
+    world.cat.place(x, y, z, side - 0.6)
     chase.update = () => {
-      const { camera } = chase
-      camera.position.set(3.97, 1.29, -2.94); camera.fov = 41; camera.lookAt(3.66, 1.09, -1.5)
-      camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+      camera.position.set(x + Math.sin(side) * 1.5, y + 0.3, z + Math.cos(side) * 1.5); camera.fov = 18; camera.lookAt(x, y + 0.195, z)
+      camera.setViewOffset(1200, 630, -320, 0, 1200, 630); camera.updateMatrixWorld()
     }
+    chase.update()
+    cat.time = 0; cat.glance = { at: camera.position.clone(), until: Infinity }; cat.blink.in = cat.flick.in = Infinity
     let now = game.last
-    const frame = () => game.frame(now += 1000 / 60)
-    /** Stands the thing of this kind nearest the end of the counter somewhere else, tipped towards the room. */
-    const put = (kind, x, z, tip = 0) => {
-      const { body } = things.filter((t) => t.name === kind).sort((a, b) => far(a) - far(b))[0]
-      body.setTranslation({ x, y: 0.9205, z }, true); body.setRotation({ x: 0, y: 0, z: Math.sin(tip / 2), w: Math.cos(tip / 2) }, true)
-      body.setLinvel({ x: 0, y: 0, z: 0 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-    }
-    const far = ({ home: { at } }) => Math.hypot(at.x - 4.1, at.y - 0.92, at.z + 2.55)
-    cat.place(4.12, 0.92, -1.95, -2.35)
-    put('mug', 3.93, -2.2); put('glass', 4.3, -1.4); put('orange', 4.4, -1.6)
-    for (let i = 0; i < 60; i++) frame()
-    cat.paw()
-    if (cat.target?.name !== 'mug') throw new Error('The cat is not reaching for the mug: ' + cat.target?.name)
-    while (cat.mode === 'paw' && cat.t < 0.13) frame()
-    // The moment after the tap, with the paw still out.
-    put('mug', 3.905, -2.2, 0.3); game.things.step(); game.things.step(); game.accumulator = 0; game.draw(1 / 240)
-    const card = document.createElement('div')
-    card.style.cssText = 'position:absolute;inset:0;background:radial-gradient(440px 200px at 845px 165px, rgb(248 232 204 / 0.85), rgb(248 232 204 / 0.6) 50%, transparent)'
-    card.innerHTML = '<img src="${logo}" style="position:absolute;left:556px;top:50px;width:590px">'
-    game.root.append(card)
-    await card.firstChild.decode()
+    for (let i = 0; i < 90; i++) { if (i === 89) cat.soft = 0.3; game.frame(now += 1000 / 60) }
+    const image = new Image(); image.src = '${logo}'
+    image.style.cssText = 'position:absolute;left:26px;top:186px;width:640px'
+    game.root.append(image)
+    await image.decode()
   })()`)
   await sleep(300)
   save('public/assets/img/og-image.jpg', await shot({ format: 'jpeg', quality: 88 }))

@@ -1,4 +1,4 @@
-![Nudge: a tabby cat tapping a mug off the kitchen counter](public/assets/img/og-image.jpg)
+![Nudge: a tabby cat with white socks, sitting and looking straight at you](public/assets/img/og-image.jpg)
 
 # Nudge
 
