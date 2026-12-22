@@ -192,7 +192,7 @@ export class Game {
   }
 
   private frame(now: number) {
-    const ms = now - this.last, dt = Math.min(0.1, ms / 1000)
+    const ms = Math.max(0, now - this.last), dt = Math.min(0.1, ms / 1000) // the first frame's time can be from before the loading ended
     this.last = now
     if (this.state === 'paused') return
     if (this.state !== 'title') this.pace(ms)
