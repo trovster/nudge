@@ -24,7 +24,7 @@ try {
   if (import.meta.env.DEV) Object.assign(window, { game })
   if (import.meta.hot) import.meta.hot.dispose(() => game.dispose())
 } catch (error) {
-  splash.textContent = 'Nudge needs WebGL 2. Turn on graphics acceleration, then reload.'
+  splash.textContent = /WebGL/.test(String(error)) ? 'Nudge needs WebGL 2. Turn on graphics acceleration, then reload.' : 'Nudge didn\'t finish loading. Check your connection, then reload.'
   splash.setAttribute('role', 'alert')
   console.error(error)
 }
