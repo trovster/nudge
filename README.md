@@ -8,7 +8,7 @@ Every object is solid. A tap slides it a little; at an edge it teeters for a sec
 
 | | Touch | Keyboard and mouse |
 | --- | --- | --- |
-| Walk, then trot | Drag on the left half | WASD or arrows (Shift to stay at a walk). Forward goes towards the mouse |
+| Walk, then trot | Drag on the left half | WASD or arrows (Shift to stay at a walk) |
 | Look around | Drag on the right half | Drag |
 | Jump to the paw mark | Button | Space |
 | Paw: nudge, eat or curl up | Button | E |

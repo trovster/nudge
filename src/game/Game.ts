@@ -163,15 +163,6 @@ export class Game {
     caster.setFromCamera(new Vector2((x - left) / width * 2 - 1, 1 - (y - top) / height * 2), this.chase.camera)
     return caster.ray
   }
-  /** Which way is forward: towards the mouse, or straight ahead if you aren't using one. */
-  private forward() {
-    const { mouse } = this.input, { at } = this.cat
-    if (!mouse) return this.chase.yaw
-    // Where it points to on the floor the cat is on. Above the horizon, that's far away.
-    const { origin, direction } = this.ray(mouse.x, mouse.y), far = direction.y < 0 ? Math.min(50, (at.y - origin.y) / direction.y) : 50
-    const x = origin.x + direction.x * far - at.x, z = origin.z + direction.z * far - at.z
-    return Math.hypot(x, z) < CURLED ? this.world.cat.heading : Math.atan2(x, z)
-  }
   private mute() { this.muted = !this.muted; saveMuted(this.muted); this.sound?.setMuted(this.muted); this.showMuted() }
   private showMuted() { this.root.querySelector('#mute')!.setAttribute('aria-pressed', String(this.muted)) }
   /** Without this an iPad dims while the cat sleeps. */
@@ -205,7 +196,7 @@ export class Game {
     this.last = now
     if (this.state === 'paused') return
     if (this.state !== 'title') this.pace(ms)
-    const { cat } = this.world, { move } = this.input, yaw = move.y > 0 ? this.forward() : this.chase.yaw, live = this.state === 'playing' || this.state === 'asleep'
+    const { cat } = this.world, { move } = this.input, { yaw } = this.chase, live = this.state === 'playing' || this.state === 'asleep'
     cat.want = live ? { x: Math.sin(yaw) * move.y - Math.cos(yaw) * move.x, z: Math.cos(yaw) * move.y + Math.sin(yaw) * move.x } : { x: 0, z: 0 }
     this.accumulator += dt
     while (this.accumulator >= STEP) {
@@ -305,7 +296,7 @@ class Hints {
   }
   private *useful(): Generator<[string, string, string]> {
     const { cat, food, bowl } = this.world
-    yield ['walk', 'Drag on the left to walk', 'Hold W to walk towards the mouse. A, S and D work too']
+    yield ['walk', 'Drag on the left to walk', 'WASD or the arrow keys to walk']
     if (Math.hypot(bowl.x - cat.x, bowl.z - cat.z) < 1.2 && Math.abs(bowl.y - cat.y) < 0.3 && food < 0.1) yield ['meow', 'An empty bowl. Try a meow', 'An empty bowl. Try a meow, with Q']
     if (cat.does === 'nudge') yield ['nudge', 'Press the paw to give it a nudge', 'E gives it a nudge']
     if (cat.does === 'eat') yield ['eat', 'Press the paw to eat', 'E to eat']

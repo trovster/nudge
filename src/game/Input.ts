@@ -9,8 +9,6 @@ const KEYS = { Space: 'jump', KeyE: 'paw', KeyQ: 'meow', KeyP: 'pause', Escape: 
 const FULL = 56, DEAD = 8
 /** A touch shorter than this, in ms, that moves less than this, in pixels, is a tap. */
 const QUICK = 350, STILL = 10
-/** The mouse steers once it has moved this far, in pixels, so that nudging it on your way to the keyboard doesn't. */
-const MEANT = 60
 /** Held keys walk at SLOW, then break into a trot over RAMP ms. Shift stays at SLOW. */
 const SLOW = 0.55, RAMP = 600
 
@@ -23,9 +21,6 @@ export class Input {
   private tilt = { x: 0, y: 0 }
   private base = { x: 0, y: 0 }
   private look = { x: 0, y: 0 }
-  /** Where the mouse is, once you're using it to steer. */
-  mouse: { x: number; y: number } | undefined
-  private from: { x: number; y: number } | undefined
   private stick: HTMLElement
   private controller = new AbortController()
 
@@ -87,14 +82,6 @@ export class Input {
       const m = Math.max(0, far - DEAD) / (FULL - DEAD)
       this.tilt = m ? { x: dx / far * m, y: -dy / far * m } : { x: 0, y: 0 }
       this.draw(dx, dy)
-    }, options)
-
-    addEventListener('pointermove', e => {
-      // Dragging turns the view, so meanwhile forward is straight ahead.
-      if (e.pointerType !== 'mouse' || e.buttons) { this.mouse = this.from = undefined; return }
-      const { clientX: x, clientY: y } = e
-      this.from ??= { x, y }
-      if (this.mouse || Math.hypot(x - this.from.x, y - this.from.y) > MEANT) this.mouse = { x, y }
     }, options)
 
     const end = (e: PointerEvent) => {
@@ -159,7 +146,6 @@ export class Input {
     this.keys.clear(); this.pointers.clear()
     this.shift = false
     this.look = { x: 0, y: 0 }
-    this.mouse = this.from = undefined
     this.drop()
   }
   dispose() { this.controller.abort(); this.clear() }
