@@ -139,7 +139,7 @@ export class Cat {
 
   /** Finds the best place to land in front of the cat, by testing the real surfaces there. */
   findLanding(heading = this.heading): Landing | undefined {
-    const { x, y, z } = this, options: (Landing & { score: number })[] = []
+    const { x, y, z } = this, options: (Landing & { score: number; stair: boolean })[] = []
     // Look down from as high as it can jump, or from the ceiling.
     const high = Math.min(y + UP + 0.02, house.floors[y > house.floors[1]! - 0.3 ? 1 : 0]! + house.ceiling - 0.01)
     for (const turn of TURNS) {
@@ -147,27 +147,30 @@ export class Cat {
       let gap = false
       for (let far = 0.2; far <= ACROSS + 0.01; far += 0.05) {
         const px = x + dx * far, pz = z + dz * far, tops: number[] = []
+        let stair = -Infinity
         this.world.physics.intersectionsWithRay(new RAPIER.Ray({ x: px, y: high, z: pz }, { x: 0, y: -1, z: 0 }), UP + DOWN, true, (hit) => {
           if (hit.timeOfImpact > 1e-4 && this.solidTop(hit.collider)) tops.push(high - hit.timeOfImpact)
+          if (hit.collider.collisionGroups() >>> 16 & RAMP) stair = Math.max(stair, high - hit.timeOfImpact)
           return true
         }, undefined, only(GROUND | PANE), undefined, this.body)
         // Something to jump over: a drop, or a rim too high to step across.
         if (!tops.some((t) => Math.abs(t - y) < EDGE) || tops.some((t) => t > y + STRIDE + 0.02)) gap = true
         for (const top of tops) {
           const rise = top - y
+          if (top < stair - 1e-4) continue // Under the stairs.
           if (Math.abs(rise) < STRIDE + 0.02 && !gap) continue
           // Prefer what is straight ahead, near and high. Only go down if there's nothing else.
           const score = Math.abs(turn) * 0.9 + Math.abs(far - 0.5) * 0.7 - Math.max(0, rise) * 0.35 + (rise < -STRIDE ? 0.8 - rise * 0.1 : 0)
-          options.push({ x: px, y: top, z: pz, heading: h, lift: 0, score })
+          options.push({ x: px, y: top, z: pz, heading: h, lift: 0, score, stair: top === stair })
         }
       }
     }
     options.sort((a, b) => a.score - b.score)
     let tries = 0
     for (const o of options) {
-      if (!this.roomy(o)) continue
+      if (!o.stair && !this.roomy(o)) continue
       if (++tries > 20) return undefined
-      const facing = this.settle(o.x, o.y, o.z, o.heading)
+      const facing = !o.stair ? this.settle(o.x, o.y, o.z, o.heading) : this.fits(o.x, o.y, o.z, o.heading) ? o.heading : undefined
       if (facing === undefined) continue
       for (const lift of [0, 0.22, 0.45]) if (Math.max(0, o.y - y) + lift <= UP + 0.01 && this.reachable(o, lift)) return { x: o.x, y: o.y, z: o.z, heading: facing, lift }
     }
@@ -194,7 +197,7 @@ export class Cat {
     const { x, y, z } = this, { rise, time } = this.arc(to, lift)
     for (let i = 1; i < 10; i++) {
       const k = i / 10, t = k * time, at = { x: x + (to.x - x) * k, y: y + rise * t - FALL * t * t / 2 + 0.1, z: z + (to.z - z) * k }
-      if (this.world.physics.intersectionWithShape(at, UPRIGHT, this.ball, undefined, only(WALL | FURNITURE | PANE | THING), undefined, this.body, (c) => this.stops(c))) return false
+      if (this.world.physics.intersectionWithShape(at, UPRIGHT, this.ball, undefined, only(SOLID | RAMP), undefined, this.body, (c) => this.stops(c))) return false
     }
     return true
   }

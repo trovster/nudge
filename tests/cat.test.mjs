@@ -38,6 +38,19 @@ test('walks up the stairs, and down again', async () => {
   assert.ok(cat.y < 0.01, `came back to ${cat.y}`)
 })
 
+test('jumps on the stairs without going through them', async () => {
+  const world = await World.create(), { cat } = world, { bottom, tread, steps, x: [x0, x1] } = house.stairs, slope = (z) => (bottom + tread - z) / tread * house.floors[1] / steps
+  for (const step of [1, 3, 6, 9, 11]) for (let turn = 0; turn < 8; turn++) {
+    const from = `from step ${step}, facing ${turn}`, z = bottom - step * tread
+    cat.want = { x: 0, z: 0 }; cat.place(0.52, slope(z), z, turn * Math.PI / 4); run(world, 0.2)
+    const { y, landing } = cat
+    cat.jump()
+    run(world, 1.8, () => { if (cat.x > x0 && cat.x < x1 && cat.z < bottom && cat.z > bottom - tread * (steps - 1)) assert.ok(cat.y > slope(cat.z) - 0.05, `went under, ${from}: ${cat.x}, ${cat.y}, ${cat.z}`) })
+    if (landing) assert.ok(Math.hypot(cat.x - landing.x, cat.z - landing.z) < 0.15, `missed, ${from}`)
+    if (turn === 4) assert.ok(cat.y > y + 0.2, `went from ${y} to ${cat.y}, ${from}`)
+  }
+})
+
 test('stops at an edge and peers over it', async () => {
   const world = await World.create(), { cat } = world
   cat.place(1.5, 0.92, -3.15, 0)
