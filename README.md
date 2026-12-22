@@ -1,4 +1,4 @@
-![Nudge: a tabby cat about to push a glass off the kitchen counter](public/assets/img/og-image.jpg)
+![Nudge: a tabby cat tapping a mug off the kitchen counter](public/assets/img/og-image.jpg)
 
 # Nudge
 
