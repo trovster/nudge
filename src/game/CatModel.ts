@@ -1,4 +1,5 @@
-import { AnimationMixer, Group, MathUtils, Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three'
+import { MeshoptSimplifier } from 'meshoptimizer'
+import { AnimationMixer, BufferAttribute, Group, MathUtils, Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three'
 import type { AnimationAction, Object3D } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { TIMES, TROT, WALK, turnTo } from '../sim/Cat.ts'
@@ -23,6 +24,16 @@ export interface Stance { x: number; y: number; z: number; heading: number }
 function stairAt(x: number, z: number) {
   const { x: [x0, x1], bottom, tread, steps } = house.stairs, i = Math.floor((bottom - z) / tread)
   return x > x0 && x < x1 && i >= 0 && i < steps ? (i + 1) * RISER : undefined
+}
+
+/** A shadow this small and soft needs far fewer triangles than the coat has. */
+function plainShadow(coat: SkinnedMesh) {
+  const { geometry } = coat, full = geometry.index!, { position } = geometry.attributes as { position: BufferAttribute }
+  const at = Float32Array.from({ length: position.count * 3 }, (_, i) => position.getComponent(Math.floor(i / 3), i % 3))
+  const [few] = MeshoptSimplifier.simplify(new Uint32Array(full.array), at, 3, 4000 * 3, 0.03)
+  const plain = new BufferAttribute(few, 1)
+  coat.onBeforeShadow = () => { geometry.index = plain }
+  coat.onAfterShadow = () => { geometry.index = full }
 }
 
 /** The cat you see: it blends the clips to match what the simulated cat is doing, then adds the small live things on top. */
@@ -68,7 +79,7 @@ export class CatModel {
     let coat: SkinnedMesh | undefined
     for (const mesh of meshes(this.model)) {
       mesh.frustumCulled = false; mesh.receiveShadow = true
-      mesh.castShadow = materialName(mesh) !== 'whisker'
+      mesh.castShadow = /coat|paw/.test(materialName(mesh))
       if (mesh.morphTargetDictionary) this.faces.push(mesh)
       if (mesh instanceof SkinnedMesh && materialName(mesh) === 'coat') coat = mesh
     }
@@ -79,7 +90,7 @@ export class CatModel {
       action.paused = true; action.weight = clip.name === 'sit' ? 1 : 0
       this.actions.set(clip.name, action)
     }
-    if (coat) this.fur = new Fur(coat, layers)
+    if (coat) { this.fur = new Fur(coat, layers); plainShadow(coat) }
   }
 
   /** Call after every step of the world. */
