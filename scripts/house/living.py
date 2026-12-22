@@ -186,7 +186,7 @@ def window_seat():
 def bookcase():
     box(cream,(0,0,-.009),(.978,.398,.276),.006,omit=('bottom','back','top'))
     for s in both:
-        box(cream,(s*.484,.056,-.005),(.032,1.894,.29),.004,omit=('back',))
+        box(cream,(s*.482,.056,-.005),(.032,1.894,.29),.004,omit=('back',)) # just behind the mouldings, not level with them
         field(s*.232,.231,.142,.458,.313,.041)
         knob((s*.042,.285,.134),r=.01)
     for y,h,d in [(0,.057,.3),(.054,.015,.294),(1.89,.016,.285),(1.905,.018,.294)]:
@@ -195,10 +195,10 @@ def bookcase():
     for i in range(10):
         box(cream,((i-4.5)*.094,.415,-.14),(.092,1.509,.02),omit=('back','top','bottom'))
     for y in (.39,.78,1.17,1.56,1.92):
-        box(cream,(0,y,0),(.946,.03,.3),.004,omit=('back',))
+        box(cream,(0,y,-.007),(.946,.03,.286),.004,omit=('back',)) # set back from the sides, which hide its unlit ends
     for x,y,z,w,h,d in HOUSE['models']['bookcase']['solids'][8:]:
         for s in both:
-            box('oak',(x+s*(w-.018)/2,y,z),(.018,h-.018,d),omit=('top','bottom'))
+            box('oak',(x+s*(w-.018)/2,y,z),(.018,h-.015,d),omit=('top','bottom'))
         box('oak',(x,y+h-.018,z),(w,.018,d),.003)
 
 def side_table():

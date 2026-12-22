@@ -102,8 +102,6 @@ def counter_north():
         box('china',(.075+s*.285,.708,0),(.07,.212,.58),.01,2)
         box('china',(.075,.708,s*.25),(.508,.212,.10),.013,2)
     box('china',(.075,.707,0),(.528,.033,.423),.012)
-    for x in (-.157,.307):
-        box('china',(x,.71,0),(.032,.03,.393),.009)
     turned('chrome',(.075,.74,0),[(0,.033),(.002,.031)],20)
     for s in both:
         x=.075+s*.126
@@ -124,9 +122,9 @@ def counter_east():
     box('slate',(0,.875,0),(1.6,.045,.6),.007,2,omit=('back',))
 
 def wall_cabinets():
-    box('oak',(0,0,-.156),(1.3,.7,.018),omit=('back',))
+    box('oak',(0,.035,-.156),(1.23,.63,.018),omit=('back',))
     for x in (-.632,0,.632):box(sage,(x,0,-.01),(.036,.7,.31),.004)
-    for y in (0,.32,.661):box(sage,(0,y,-.011),(1.3,.039,.308),.005)
+    for y in (0,.32,.661):box(sage,(0,y,-.011),(1.23,.039,.308),.005) # the board and the shelves end inside the sides: level with them, both would show at once
     for s in both:
         x=s*.311
         panel(sage,(x,.35,.165),.615,.682,.048,True)
