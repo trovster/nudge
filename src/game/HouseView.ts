@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
 import type { Material, Object3D, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { house, rad, solids } from '../sim/House.ts'
@@ -90,7 +90,8 @@ export class HouseView {
       const missing = new Set(house.furniture.filter((f) => f.room === id && !known.has(f.id)).map((f) => f.id)), list = all.filter((s) => missing.has(s.id))
       if (list.length) { const mesh = new Mesh(boxes(list), plain); mesh.receiveShadow = true; group.add(mesh) }
     }
-    if (bare) { const mesh = new Mesh(boxes(all.filter((s) => s.part !== 'furniture' && s.part !== 'glass')), plain); mesh.receiveShadow = true; this.root.add(mesh) }
+    // Plain boxes have no baked light, so they get a flat one.
+    if (bare) { const mesh = new Mesh(boxes(all.filter((s) => s.part !== 'furniture' && s.part !== 'glass')), plain); mesh.receiveShadow = true; this.root.add(mesh, new HemisphereLight('#fff4e0', '#b08a62', 2.2)) }
     this.walls = new Mesh(boxes(all.filter((s) => s.part === 'wall' || s.part === 'floor')), new MeshBasicMaterial())
     this.walls.visible = false
     this.root.add(this.walls)
