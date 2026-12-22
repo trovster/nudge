@@ -3,7 +3,7 @@ import type { WebGLProgramParametersWithUniforms } from 'three'
 import { MeshoptSimplifier } from 'meshoptimizer'
 
 const LONG = 0.03 // metres of fur where _length is 1
-const TRIANGLES = 8000 // in each layer
+const TRIANGLES = 4000 // in each layer
 const GAP = 0.0007 // metres between strands
 const LOCK = 6 // strands across a lock
 const STIFF = 480, DAMP = 15, GIVE = 14 // how the strands swing
@@ -28,7 +28,7 @@ function thin(coat: SkinnedMesh) {
     s.fromBufferAttribute(uv as never, x), t.fromBufferAttribute(uv as never, y).sub(s), u.fromBufferAttribute(uv as never, z).sub(s)
     skin += b.cross(c).length(), map += Math.abs(t.cross(u))
   }
-  const [few] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(furry), at, 3, extra, 3, [0.5, 0.5, 0.5], null, TRIANGLES * 3, 0.05)
+  const [few] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(furry), at, 3, extra, 3, [2, 2, 0.5], null, TRIANGLES * 3, 0.05)
   return { few, cells: Math.sqrt(skin / map) / GAP }
 }
 
@@ -85,6 +85,7 @@ lock += 0.4 * sin(lock.yx * 2.3 + 1.7 * sin(lock * 1.1));
 vec2 stray = fract(lock) - 0.5;
 vec4 kin = random(floor(lock) + 71.0);
 float bunch = smoothstep(0.004, 0.012, vLong), most = 1.0 - bunch * (dot(stray, stray) * 0.7 + 0.25 * kin.x);
+if ((vHigh - most) * vLong > reach) discard; // above the whole lock
 grid += (stray + 0.6 * (kin.yz - 0.5)) * LOCK * 0.5 * bunch * vHigh;
 
 // Strands thinner than a pixel fade into how much they'd cover on average.
@@ -110,10 +111,12 @@ if (blur > 0.0) {
   cover = mix(cover, 1.0 - exp(-some * thick * (4.0 * reach * length(lean) + 3.1 * thick) / abs(determinant(flatten))), blur);
   root = mix(root, grid, blur); off *= 1.0 - blur; high = mix(high, vHigh, blur); tone = mix(tone, 0.5, blur);
 }
-cover *= smoothstep(0.0, 0.4 * vHigh, dot(normalize(vNormal), -ahead)); // soft where a layer turns out of sight
+cover *= smoothstep(0.0, 1.8 / sqrt(layers) * vHigh, dot(normalize(vNormal), -ahead)); // soft where a layer turns out of sight, and more so when they're far apart
 if (cover < 0.04) discard;
-// Coloured from its root, without the lock's pull: that reaches past the edge of the coat's pieces in the picture, into the plain brown between them.
-vec4 coat = textureLod(map, vMapUv + (root - grid) / cells, max(0.0, log2(length(ux) / cells * float(textureSize(map, 0).x))));
+// Coloured from its root, but without the lock's pull, which can reach past the edge of the coat's pieces in the picture. Blurred
+// to about two strands: any finer, and strands that land on a single painted white hair turn into pale specks.
+float finest = max(1.8, max(length(ux), length(uy))) / cells;
+vec4 coat = textureLod(map, vMapUv + (root - grid) / cells, log2(finest * float(textureSize(map, 0).x)));
 float speckle = (0.75 + 0.5 * tone) * mix(1.0, 0.75 + 0.5 * kin.w, bunch);
 diffuseColor.rgb *= coat.rgb * mix(1.0, mix(0.5, 1.15, high) * speckle, smoothstep(0.0, 0.006, vLong));
 diffuseColor.a = cover;
@@ -141,9 +144,7 @@ export class Fur {
     Object.assign(this.geometry.attributes, coat.geometry.attributes)
     Object.assign(this.geometry.morphAttributes, coat.geometry.morphAttributes)
     this.geometry.morphTargetsRelative = coat.geometry.morphTargetsRelative
-    this.material = new MeshStandardMaterial({
-      map: skin.map, roughness: 0.75, transparent: true, depthWrite: true,
-    })
+    this.material = new MeshStandardMaterial({ map: skin.map, roughness: 0.75, transparent: true })
     this.material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
       Object.assign(shader.uniforms, this.uniforms)
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float _length;\nattribute vec3 _comb;\nuniform vec3 bend, turn;${pars}`).replace('#include <displacementmap_vertex>', vertex)
@@ -187,7 +188,7 @@ export class Fur {
       const moves = [at.clone().sub(this.was), new Vector3(spin.x, spin.y, spin.z).multiplyScalar(spin.w < 0 ? -2 : 2)]
       moves.forEach((move, i) => {
         const v = move.divideScalar(dt), trail = this.trail[i], swing = this.swing[i]
-        swing.add(this.speed[i]).sub(v).addScaledVector(trail, -STIFF * step).multiplyScalar(Math.exp(-DAMP * step))
+        swing.add(this.speed[i]).sub(v).addScaledVector(trail, -STIFF * step).multiplyScalar(Math.exp(-DAMP * step)).clampLength(0, 3) // it may have been put somewhere else
         trail.addScaledVector(swing, step).clampLength(0, 0.04)
         this.speed[i].copy(v)
       })
