@@ -41,7 +41,7 @@ self.addEventListener('fetch', (e) => {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'VITE_')
-  const site = (env.VITE_SITE_URL || 'https://trovster.github.io/nudge/').replace(/\/?$/, '/')
+  const site = (env.VITE_SITE_URL || 'https://nudge.games.trovster.com/').replace(/\/?$/, '/')
   return {
     // Works at a domain root or a GitHub Pages repository subpath.
     base: './',
