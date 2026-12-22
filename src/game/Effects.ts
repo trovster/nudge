@@ -54,7 +54,16 @@ class Marks {
           vAt = position.xz * (form.xy + form.w);
           vec2 at = place.xz + turn(vAt, place.w);
           vRest = turn(at - rest.xy, -look.x); vHalf = rest.zw;
-          vec4 seen = viewMatrix * vec4(at.x, place.y + 0.0015, at.y, 1.0);
+          float y = place.y + 0.0015;
+          if (look.z > 0.5) {
+            // Up on a seat or a shelf, a flat print would be edge on to the cat's eye. It leans up just enough to be read.
+            vec3 eye = cameraPosition - place.xyz;
+            vec2 away = -normalize(eye.xz), off = at - place.xz;
+            float lean = clamp(0.85 - 2.0 * atan(eye.y, length(eye.xz)), 0.0, 1.2), far = dot(off, away);
+            at += away * far * (cos(lean) - 1.0);
+            y += (far + form.x) * sin(lean) + 0.03 * smoothstep(0.3, 0.8, lean);
+          }
+          vec4 seen = viewMatrix * vec4(at.x, y, at.y, 1.0);
           vViewPosition = -seen.xyz;
           gl_Position = projectionMatrix * seen;
         }`,
@@ -82,8 +91,8 @@ class Marks {
             vec2 p = vec2(abs(vAt.x), vAt.y) / vForm.x;
             float pad = join(join(oval(p, vec2(0.0, -0.3), vec2(0.36, 0.34), 0.0), oval(p, vec2(0.27, -0.5), vec2(0.24, 0.22), 0.0), 0.2), oval(p, vec2(0.0, -0.48), vec2(0.24, 0.2), 0.0), 0.1);
             float far = min(pad, min(oval(p, vec2(0.25, 0.52), vec2(0.17, 0.25), 0.08), oval(p, vec2(0.68, 0.1), vec2(0.155, 0.23), 0.35)));
-            float print = smoothstep(0.05, -0.05, far), halo = exp(-max(far, 0.0) * 5.5) * 0.42;
-            vec3 gold = mix(vec3(0.95, 0.74, 0.4), vec3(1.0, 0.92, 0.74), smoothstep(0.0, -0.16, far));
+            float print = smoothstep(0.05, -0.05, far), halo = exp(-max(far, 0.0) * 5.0) * 0.55;
+            vec3 gold = mix(vec3(0.93, 0.62, 0.22), vec3(1.0, 0.88, 0.6), smoothstep(0.0, -0.17, far));
             float a = max(print * 0.92, halo);
             gl_FragColor = vec4(mix(vec3(0.25, 0.14, 0.05), gold, print) * a, a) * on * smoothstep(1.0, 0.8, max(length(vAt) / (vForm.x + vForm.w), 0.0));
           }
@@ -143,7 +152,6 @@ class Specks {
           if (k < 0.0 || k >= 1.0 || speed.w <= 0.0) return;
           vec3 at = position.xyz + speed.xyz * (1.0 - exp(-2.5 * t)) / 2.5;
           at.y -= form.z * t * t * 0.5;
-          at.xz += vec2(sin(t * 3.0 + born * 90.0 + position.x * 400.0), cos(t * 2.6 + position.z * 400.0)) * 0.006 * k;
           vec4 seen = viewMatrix * vec4(at, 1.0);
           gl_Position = projectionMatrix * seen;
           gl_PointSize = max(1.5, mix(form.x, form.y, k) * projectionMatrix[1][1] * uView.w * 0.5 / -seen.z);
@@ -154,7 +162,7 @@ class Specks {
         varying float vSharp;
         void main() {
           vec2 p = abs(gl_PointCoord - 0.5) * 2.0;
-          float far = length(p), soft = pow(max(0.0, 1.0 - far), 1.5);
+          float far = length(p), soft = smoothstep(1.0, 0.0, far);
           // Glints have a bright middle and four short points.
           float star = exp(-far * far * 22.0) + 0.55 * max(0.0, 1.0 - far) * exp(-min(p.x, p.y) * 16.0);
           gl_FragColor = vTint * mix(soft, star, vSharp);
@@ -191,35 +199,20 @@ const FLIGHT = 1.4
 
 class Bits {
   readonly mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>
-  private used: boolean[]
-  private each: number
   private matrix = new Matrix4()
   private at = new Vector3()
   private turn = new Quaternion()
   private size = new Vector3()
 
-  constructor(shape: BufferGeometry, groups: number, each: number, roughness: number) {
+  constructor(shape: BufferGeometry, most: number, roughness: number) {
     const material = new MeshStandardMaterial({ roughness, vertexColors: true })
     material.onBeforeCompile = seeThrough
-    this.mesh = new InstancedMesh(shape, material, groups * each)
-    this.each = each
-    this.used = Array(groups).fill(false)
+    this.mesh = new InstancedMesh(shape, material, most)
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.mesh.instanceMatrix.array.fill(0) // Nothing shows until it's posed.
     this.mesh.setColorAt(0, new Color())
     this.mesh.receiveShadow = true; this.mesh.frustumCulled = false
-    this.count()
   }
-  /** Only the groups in use are drawn. */
-  private count() { this.mesh.count = (this.used.lastIndexOf(true) + 1) * this.each; this.mesh.visible = this.mesh.count > 0 }
-  /** Room for a group of bits: the place of the first, or -1. */
-  take() {
-    const i = this.used.indexOf(false)
-    if (i < 0) return -1
-    this.used[i] = true; this.count()
-    for (let k = 0; k < this.each; k++) this.hide(i * this.each + k)
-    return i * this.each
-  }
-  give(first: number) { this.used[first / this.each] = false; this.count() }
   colour(i: number, colour: Color) { const c = this.mesh.instanceColor!; colour.toArray(c.array, i * 3); c.needsUpdate = true }
   hide(i: number) { this.mesh.setMatrixAt(i, this.matrix.makeScale(0, 0, 0)); this.changed(i) }
   private changed(i: number) { const m = this.mesh.instanceMatrix; m.addUpdateRange(i * 16, 16); m.needsUpdate = true }
@@ -243,7 +236,7 @@ function grounded(shape: BufferGeometry, from: number, to: number) {
 }
 const lump = () => {
   const shape = new SphereGeometry(1, 7, 5), p = shape.getAttribute('position')
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.16 * sin(x * 5 + z * 3) * cos(z * 4 - y * 2); p.setXYZ(i, x * k, y * k, z * k) }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.13 * sin(x * 5 + z * 3) * cos(z * 4 - y * 2); p.setXYZ(i, x * k, y * k, z * k) }
   shape.computeVertexNormals()
   return grounded(shape, -1, 0.2)
 }
@@ -253,7 +246,7 @@ const lump = () => {
 /** The most spills at once. One more, and the oldest fades. */
 const SPILLS = 24, SLOTS = SPILLS + 3
 /** Points round a puddle and round a drop, and drops in each spill. */
-const ROUND = 44, DROP = 10, DROPS = 9
+const ROUND = 44, DROP = 10, DROPS = 6
 const CORNERS = ROUND + 1 + DROPS * (DROP + 1), CORNER = 10
 const LOOKS = { water: 0, tea: 1, milk: 2, snow: 3, soil: 4 }
 
@@ -304,7 +297,7 @@ class Puddles {
           float look = floor(vWhat.x + 0.01), soaked = step(0.25, fract(vWhat.x)), in_ = vFrom.z, cover = smoothstep(0.0, 0.0016, in_), rim = exp(-in_ / 0.0045), shine = 1.0;
           vec2 speck = vWorld.xz + vWhat.y * 7.0;
           vec3 tint = vec3(0.03, 0.022, 0.015);
-          float body = 0.2 + 0.4 * rim;
+          float body = 0.3 + 0.5 * rim;
           if (look == 1.0) { tint = vec3(0.13, 0.045, 0.01); body = 0.58 + 0.27 * rim; }
           if (look == 2.0) { tint = vec3(0.8, 0.77, 0.69); body = 0.94 - 0.25 * rim; shine = 0.7; }
           if (look == 3.0) { tint = vec3(0.6, 0.66, 0.72); body = 0.16 + 0.22 * rim; }
@@ -313,17 +306,17 @@ class Puddles {
             float thick = smoothstep(0.0, 0.05, in_ + (cloud(speck * 90.0) - 0.5) * 0.045), fine = smoothstep(0.62, 0.72, cloud(speck * 520.0) + thick * 0.22 - 0.12);
             tint = vec3(0.075, 0.042, 0.022) * (0.55 + 0.9 * cloud(speck * 300.0)); body = max(thick * (0.35 + 0.4 * cloud(speck * 60.0)), fine * smoothstep(0.0, 0.03, in_)); shine = 0.0; cover = 1.0;
           }
-          if (soaked > 0.5 && look != 4.0) { cover = smoothstep(0.0, 0.022, in_ + (cloud(speck * 260.0) - 0.5) * 0.012); body = look == 2.0 ? 0.5 : 0.34 + body * 0.3; shine = look == 2.0 ? 0.1 : 0.0; }
+          if (soaked > 0.5 && look != 4.0) { cover = smoothstep(0.0, 0.022, in_ + (cloud(speck * 260.0) - 0.5) * 0.012); body = 0.34 + body * 0.3; tint *= 0.4; shine = 0.0; }
           diffuseColor = vec4(tint, body * cover * vWhat.z);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = look == 2.0 ? 0.16 : look == 4.0 || soaked > 0.5 ? 1.0 : 0.05;')
         .replace('#include <normal_fragment_maps>', `
           // The edge of a puddle is round, and catches the light.
-          vec2 outward = vFrom.xy / max(length(vFrom.xy), 1e-4), ripple = (vec2(cloud(speck * 24.0), cloud(speck * 24.0 + 9.0)) - 0.5) * 0.03;
-          vec2 slope = shine > 0.05 ? outward * exp(-in_ / 0.003) * 0.85 + ripple : vec2(0.0);
+          vec2 outward = vFrom.xy / max(length(vFrom.xy), 1e-4);
+          vec2 slope = shine > 0.05 ? outward * exp(-in_ / 0.003) * 0.85 : vec2(0.0);
           normal = normalize((viewMatrix * vec4(slope.x, 1.0, slope.y, 0.0)).xyz);`)
         .replace('#include <opaque_fragment>', `
           float alpha = diffuseColor.a;
-          vec3 wet = totalSpecular * 1.7;
+          vec3 wet = totalSpecular * (look == 2.0 ? 1.0 : 1.5);
           if (look == 3.0) {
             // Glitter: each speck flashes from its own direction.
             vec2 cell = floor(speck * 420.0), inside = fract(speck * 420.0) - 0.5;
@@ -333,10 +326,12 @@ class Puddles {
             alpha = max(alpha, on * 0.35 * vWhat.z);
           }
           gl_FragColor = vec4(totalDiffuse * alpha + wet * cover * shine * vWhat.z, alpha);`)
-        .replace('#include <premultiplied_alpha_fragment>', '')
+        .replace('#include <premultiplied_alpha_fragment>', `
+          // The picture is already in screen colours, where adding light to a pale floor would turn it white. So a reflection hides some of the floor.
+          gl_FragColor.a = 1.0 - (1.0 - gl_FragColor.a) * (1.0 - min(1.0, dot(gl_FragColor.rgb, vec3(0.333))));`)
     }
     this.mesh = new Mesh(shape.setIndex(index), material)
-    this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.renderOrder = -2; this.mesh.visible = false; this.mesh.name = 'puddles'
+    this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.renderOrder = -2; this.mesh.name = 'puddles'
   }
 
   /** One pool of a spill: number 0 is the puddle and the rest are drops. `far` is how far it reaches each way. */
@@ -362,9 +357,10 @@ class Puddles {
 
 /** Everything one spill left behind. */
 interface Spilt { thing: number; slot: number; born: number; gone: number; bits?: Bits; first: number; list: Bit[] }
-
-const SOIL = ['#3a2417', '#4b3020', '#2c1b11', '#5b3d28'].map((c) => new Color(c)), HOOP = ['#d9983f', '#e2ab55', '#c98431'].map((c) => new Color(c)), BROWN = ['#8a5329', '#7a4622', '#9b6233'].map((c) => new Color(c))
-const DUST = { pot: new Color(0.72, 0.5, 0.38), china: new Color(0.86, 0.82, 0.75) }, WARM = new Color(1, 0.8, 0.45), GLINT = new Color(1, 0.95, 0.85)
+/** Bits in each spill, and room for the kibble before them. */
+const EVERY = 40, FOOD = 115
+const SOIL = ['#5a3a26', '#6b4a31', '#472d1d', '#7a5538'].map((c) => new Color(c)), HOOP = ['#d9983f', '#e2ab55', '#c98431'].map((c) => new Color(c)), BROWN = ['#6b4a2b', '#5a3d24', '#7b5834'].map((c) => new Color(c))
+const DUST = { pot: new Color(0.72, 0.5, 0.38), china: new Color(0.97, 0.93, 0.85) }, WARM = new Color(1, 0.8, 0.45), GLINT = new Color(1, 0.95, 0.85)
 const pick = (from: Color[]) => from[Math.floor(random() * from.length)]!
 const spin = () => new Quaternion().random()
 
@@ -380,7 +376,7 @@ export class Effects {
   private crumbs: Bits
   private hoops: Bits
   private spilt: Spilt[] = []
-  private kibble: { first: number; list: Bit[]; fell: number[]; shown: number; until: number }
+  private kibble: { list: Bit[]; fell: number[]; shown: number; until: number }
   private shades: Shade[]
   private cat = shade()
   private feet = { x: 0, y: 0, z: 0, set: false }
@@ -389,11 +385,11 @@ export class Effects {
 
   constructor(world: World) {
     this.world = world
-    const count = (spill: string) => world.things.filter((t) => t.kind.spills === spill).length
-    this.crumbs = new Bits(lump(), count('soil') + 4, 40, 0.95) // three for the kibble, and one that's fading
-    this.hoops = new Bits(grounded(new TorusGeometry(1, 0.42, 5, 10).rotateX(PI / 2), -0.42, 0.25), count('cereal') + 1, 34, 0.8)
+    this.crumbs = new Bits(lump(), FOOD + SLOTS * EVERY, 0.95)
+    this.hoops = new Bits(grounded(new TorusGeometry(1, 0.42, 5, 10).rotateX(PI / 2), -0.42, 0.25), SLOTS * EVERY, 0.8)
     this.shades = world.things.map(shade)
     this.kibble = this.fillBowl()
+    this.count()
     this.root.add(this.marks.mesh, this.puddles.mesh, this.crumbs.mesh, this.hoops.mesh, this.specks.mesh)
   }
 
@@ -402,51 +398,39 @@ export class Effects {
     else if (event.type === 'break') this.puff(event.at, event.material, event.mass)
     else if (event.type === 'tidy') {
       this.shimmer(event.at)
-      const spilt = this.spilt.find((s) => s.thing === event.thing && s.gone === Infinity)
-      if (spilt) this.fade(spilt)
+      for (const s of this.spilt) if (s.thing === event.thing && s.gone === Infinity) this.fade(s)
     }
   }
 
   // Spills
 
   private spill(at: Point, thing: Thing, kind: 'water' | 'tea' | 'soil' | 'cereal' | 'snow', size: number) {
-    const live = this.spilt.filter((s) => s.gone === Infinity), same = live.find((s) => s.thing === thing.id)
-    if (same) this.fade(same)
-    else if (live.length >= SPILLS) this.fade(live[0]!)
+    const live = this.spilt.filter((s) => s.gone === Infinity)
+    if (live.length >= SPILLS) this.fade(live[0]!)
+    if (this.spilt.length >= SLOTS) this.clear(this.spilt[0]!)
     let slot = 0
     while (this.spilt.some((s) => s.slot === slot)) slot++
-    if (slot >= SLOTS) { slot = this.spilt[0]!.slot; this.clear(this.spilt[0]!) }
-
-    const { world } = this, born = this.time.value, spilt: Spilt = { thing: thing.id, slot, born, gone: Infinity, first: -1, list: [] }
+    const { world } = this, born = this.time.value, spilt: Spilt = { thing: thing.id, slot, born, gone: Infinity, first: slot * EVERY, list: [] }
     this.spilt.push(spilt)
     this.puddles.empty(slot)
     const under = world.below(at.x, at.y + 0.02, at.z, 0.05, GROUND)
     if (under && thing.name !== 'cereal_box') {
       const surface = world.surfaceOf(under.collider), soaked = surface === 'rug' || surface === 'cushion' ? 0.5 : 0, look = LOOKS[kind === 'cereal' ? 'milk' : kind] + soaked
-      const reach = size * (kind === 'snow' ? 0.85 : kind === 'cereal' ? 1.15 : 1.3), drips = this.pool(slot, at, reach, look, born)
-      // A few drops round it, and any that ran over the edge.
-      let n = 1
-      if (kind !== 'soil') {
-        for (const [a, far] of drips) {
-          const x = at.x + sin(a) * (far + 0.025), z = at.z + cos(a) * (far + 0.025), floor = world.below(x, at.y - 0.01, z, 3, GROUND)
-          // It ended at a wall, not at a drop.
-          if (!floor || at.y - 0.01 - floor.y < 0.05) continue
-          for (let i = 0; i < 2 && n < 6; i++) if (this.drop(slot, n, x + between(-0.03, 0.03), floor.y, z + between(-0.03, 0.03), between(0.008, 0.02), look, born + 0.35 + Math.sqrt((at.y - floor.y) / 5) + i * between(0.15, 0.4))) n++
-        }
-        for (let i = 0; i < 7 && n <= DROPS; i++) { const a = random() * 2 * PI, far = reach * between(1.15, 1.7); if (this.drop(slot, n, at.x + sin(a) * far, at.y, at.z + cos(a) * far, between(0.004, 0.011), look, born + 0.05)) n++ }
-      }
+      const reach = size * (kind === 'snow' ? 0.85 : kind === 'cereal' ? 1.15 : kind === 'soil' ? 1.3 : 1.5)
+      this.pool(slot, at, reach, look, born)
+      if (kind !== 'soil') for (let i = 1; i <= DROPS; i++) { const a = random() * 2 * PI, far = reach * between(1.1, 1.7); this.drop(slot, i, at.x + sin(a) * far, at.y, at.z + cos(a) * far, between(0.004, 0.011), look, born + 0.05) }
     }
     this.puddles.changed(slot)
-    this.puddles.mesh.visible = true
     if (kind === 'soil') this.scatter(spilt, this.crumbs, at, thing, size)
     if (kind === 'cereal') this.scatter(spilt, this.hoops, at, thing, size)
+    this.count()
   }
 
   /** Is this part of the same flat surface? */
   private level(x: number, y: number, z: number) { const g = this.world.below(x, y + 0.02, z, 0.03, GROUND); return !!g && abs(g.y - y) < 0.005 }
-  /** The main puddle: an uneven outline that stops at walls and edges. Says where it was cut short. */
+  /** The main puddle: an uneven outline that stops at walls and edges. */
   private pool(slot: number, at: Point, reach: number, look: number, born: number) {
-    const phase = [random() * 6.3, random() * 6.3, random() * 6.3], cut: [number, number][] = [], far: number[] = []
+    const phase = [random() * 6.3, random() * 6.3, random() * 6.3], far: number[] = []
     for (let i = 0; i < ROUND; i++) {
       const a = i / ROUND * 2 * PI, want = reach * (0.82 + 0.17 * sin(a * 2 + phase[0]!) + 0.1 * sin(a * 3 + phase[1]!) + 0.06 * sin(a * 5 + phase[2]!)), on = (r: number) => this.level(at.x + sin(a) * r, at.y, at.z + cos(a) * r)
       let r = 0
@@ -454,27 +438,22 @@ export class Effects {
       if (r < want) {
         for (let step = 0.0075; step > 0.001; step /= 2) if (on(r + step)) r += step
         r = max(0.002, r - 0.001)
-        if (i % 9 === 0) cut.push([a, r])
       }
       far.push(r)
     }
     this.puddles.pour(slot, 0, at.x, at.y, at.z, (i) => far[i]!, look, born)
-    return cut
   }
   private drop(slot: number, n: number, x: number, y: number, z: number, r: number, look: number, born: number) {
-    if (![[r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => this.level(x + a!, y, z + b!))) return false
-    const long = between(0, 6.3)
-    this.puddles.pour(slot, n, x, y, z, (i) => r * (0.88 + 0.14 * sin(i / DROP * 4 * PI + long)), look, born)
-    return true
+    if (![[r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => this.level(x + a!, y, z + b!))) return
+    this.puddles.pour(slot, n, x, y, z, () => r, look, born)
   }
 
   /** Throws crumbs or hoops out from the middle of the thing. */
   private scatter(spilt: Spilt, bits: Bits, at: Point, thing: Thing, size: number) {
-    spilt.first = bits.take()
-    if (spilt.first < 0) return
-    spilt.bits = bits
     const { world } = this, hoops = bits === this.hoops, middle = thing.body.worldCom(), up = rotate(thing.body.rotation(), { x: 0, y: 1, z: 0 }), y = max(middle.y, at.y + 0.03)
-    for (let i = 0; i < (hoops ? 34 : 40); i++) {
+    spilt.bits = bits
+    if (!hoops) spilt.first += FOOD
+    for (let i = 0; i < (hoops ? 34 : EVERY); i++) {
       // Most of it stays close. A box pours out of its top.
       const a = random() * 2 * PI, far = size * (hoops ? between(0.3, 2.6) : 0.15 + 2.6 * random() ** 2), lean = hoops ? thing.kind.size[1] * between(0.4, 1.3) : 0
       const to = { x: middle.x + sin(a) * far + up.x * lean, y, z: middle.z + cos(a) * far + up.z * lean }, free = max(0, world.clear({ x: middle.x, y, z: middle.z }, to, 0.012))
@@ -483,19 +462,26 @@ export class Effects {
       // Something solid was in the way: it drops where it started.
       if (!under || under.y > y - 0.004) land.set(middle.x + sin(a) * 0.03 * random(), at.y, middle.z + cos(a) * 0.03 * random())
       else land.y = under.y
-      const r = hoops ? between(0.0042, 0.0054) : 0.0016 + 0.0062 * random() ** 2.2, end = hoops ? new Quaternion().setFromEuler(new Euler(between(-0.12, 0.12), random() * 6.3, between(-0.12, 0.12))) : spin()
+      const r = hoops ? between(0.005, 0.0062) : 0.0014 + 0.0066 * random() ** 3, end = hoops ? new Quaternion().setFromEuler(new Euler(between(-0.12, 0.12), random() * 6.3, between(-0.12, 0.12))) : spin()
       land.y += r * (hoops ? 0.42 : 0.6)
       bits.colour(spilt.first + i, pick(hoops ? HOOP : SOIL))
-      spilt.list.push(throwBit(from, land, between(0.4, 1.5), spin(), end, new Vector3(r, hoops ? r : r * between(0.6, 0.9), r * (hoops ? 1 : between(0.75, 1.1)))))
+      spilt.list.push(throwBit(from, land, between(0.4, 1.5), spin(), end, new Vector3(r, hoops ? r : r * between(0.5, 0.8), r * (hoops ? 1 : between(0.6, 1.3)))))
     }
   }
 
   private fade(s: Spilt) { s.gone = this.time.value + 0.5; this.puddles.fade(s.slot, s.gone) }
   private clear(s: Spilt) {
     this.puddles.empty(s.slot)
-    s.bits?.give(s.first)
+    for (let i = 0; i < s.list.length; i++) s.bits!.hide(s.first + i)
     this.spilt.splice(this.spilt.indexOf(s), 1)
+    this.count()
+  }
+  /** Only what's in use is drawn. */
+  private count() {
+    const last = (bits: Bits) => max(0, ...this.spilt.filter((s) => s.bits === bits).map((s) => s.first + EVERY))
     this.puddles.mesh.visible = this.spilt.length > 0
+    this.crumbs.mesh.count = max(this.kibble.shown, last(this.crumbs)); this.hoops.mesh.count = last(this.hoops)
+    this.crumbs.mesh.visible = this.crumbs.mesh.count > 0; this.hoops.mesh.visible = this.hoops.mesh.count > 0
   }
 
   // Puffs and shimmers
@@ -506,34 +492,35 @@ export class Effects {
       return
     }
     const colour = material === 'pot' ? DUST.pot : DUST.china, big = min(1.3, 0.7 + mass * 0.3)
-    for (let i = 0; i < 12; i++) { const a = random() * 6.3, v = between(0.08, 0.42) * big; this.specks.add(x + sin(a) * 0.02, y + random() * 0.03, z + cos(a) * 0.02, sin(a) * v, between(0.05, 0.3), cos(a) * v, between(0.5, 1.1), colour, 1, 0.03 * big, between(0.09, 0.15) * big, 0, between(0.12, 0.24)) }
+    for (let i = 0; i < 20; i++) { const a = random() * 6.3, v = between(0.05, 0.5) * big; this.specks.add(x + sin(a) * 0.03, y - random() * 0.05, z + cos(a) * 0.03, sin(a) * v, between(0, 0.13), cos(a) * v, between(0.5, 1.1), colour, 1, 0.06 * big, between(0.12, 0.2) * big, 0, between(0.22, 0.4)) }
   }
   private shimmer({ x, y, z }: Point) {
-    for (let i = 0; i < 11; i++) { const a = random() * 6.3, far = between(0.01, 0.075); this.specks.add(x + sin(a) * far, y + random() * 0.1, z + cos(a) * far, sin(a) * 0.03, between(0.06, 0.2), cos(a) * 0.03, between(0.9, 1.7), WARM, 0, between(0.007, 0.018), 0.003, -0.05, between(0.35, 0.8), random() * 0.35) }
+    for (let i = 0; i < 14; i++) { const a = random() * 6.3, far = between(0.01, 0.08); this.specks.add(x + sin(a) * far, y + random() * 0.1, z + cos(a) * far, sin(a) * 0.03, between(0.06, 0.2), cos(a) * 0.03, between(0.9, 1.7), WARM, 0, between(0.012, 0.03), 0.004, -0.05, between(0.5, 1), random() * 0.35) }
   }
 
   // Kibble
 
   /** Where each bit will lie in the bowl, from the bottom up. */
   private fillBowl() {
-    const { x, y, z } = this.world.bowl, first = this.crumbs.take(), list: Bit[] = []
-    this.crumbs.take(); this.crumbs.take() // It needs three groups, side by side.
+    const { x, y, z } = this.world.bowl, list: Bit[] = []
     // The bowl is 4 cm deep and widens from 4.9 cm at the bottom to 6.5 cm at the rim.
-    const layers = [[0.0245, 0.041, 21], [0.032, 0.046, 24], [0.039, 0.05, 26], [0.046, 0.047, 18], [0.0525, 0.026, 7]] as const
+    const layers = [[0.0245, 0.042, 21], [0.032, 0.049, 26], [0.04, 0.054, 32], [0.048, 0.05, 27], [0.055, 0.03, 9]] as const
     for (const [high, wide, n] of layers) for (let i = 0; i < n; i++) {
       const a = i * 2.39996 + high * 900, far = Math.sqrt((i + 0.4) / n) * wide, r = between(0.0068, 0.0082), to = new Vector3(x + sin(a) * far, y - 0.05 + high + between(-0.001, 0.001), z + cos(a) * far)
       const flat = new Quaternion().setFromEuler(new Euler(between(-0.5, 0.5), random() * 6.3, between(-0.5, 0.5)))
-      this.crumbs.colour(first + list.length, pick(BROWN))
+      this.crumbs.colour(list.length, pick(BROWN))
       list.push(throwBit(new Vector3(x + between(-0.02, 0.02), y + between(0.16, 0.26), z + between(-0.02, 0.02)), to, 0, spin(), flat, new Vector3(r, r * 0.6, r)))
     }
-    return { first, list, fell: list.map(() => -1), shown: 0, until: 0 }
+    return { list, fell: list.map(() => -1), shown: 0, until: 0 }
   }
   private eatKibble() {
     const k = this.kibble, now = this.time.value, want = Math.round(clamp01(this.world.food) * k.list.length)
     if (want === k.shown && now > k.until) return
+    const more = want !== k.shown
     for (; k.shown < want; k.shown++) { k.fell[k.shown] = now + random() * 0.05; k.until = now + 0.8 }
-    for (; k.shown > want; k.shown--) this.crumbs.hide(k.first + k.shown - 1)
-    for (let i = 0; i < k.shown; i++) { const t = now - k.fell[i]!; if (t < 0) this.crumbs.hide(k.first + i); else if (t < 1) this.crumbs.pose(k.first + i, k.list[i]!, t, 1) }
+    for (; k.shown > want; k.shown--) this.crumbs.hide(k.shown - 1)
+    if (more) this.count()
+    for (let i = 0; i < k.shown; i++) { const t = now - k.fell[i]!; if (t < 0) this.crumbs.hide(i); else if (t < 1) this.crumbs.pose(i, k.list[i]!, t, 1) }
   }
 
   // The shade under things
@@ -625,7 +612,7 @@ export class Effects {
     p.shown = clamp01(p.shown + (near ? dt / 0.22 : -dt / 0.12))
     if (p.shown <= 0) return
     const breath = this.calm.matches ? 0 : sin(this.time.value * 2.4), s = p.shown * p.shown * (3 - 2 * p.shown)
-    p.mark.set([p.x, p.y + 0.001, p.z, p.heading, 0.045 * (1 + 0.035 * breath), 0.045 * (1 + 0.035 * breath), 0, 0.02, p.x, p.z, 9, 9, 0, s * (0.86 + 0.1 * breath), 1, 0])
+    p.mark.set([p.x, p.y + 0.001, p.z, p.heading, 0.054 * (1 + 0.035 * breath), 0.054 * (1 + 0.035 * breath), 0, 0.024, p.x, p.z, 9, 9, 0, s * (0.86 + 0.1 * breath), 1, 0])
     this.marks.add(p.mark, 1, 1)
   }
 

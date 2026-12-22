@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Group, Mesh, Points, ShaderMaterial, Vector3, Vector4 } from 'three'
+import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, Points, ShaderMaterial, Vector3, Vector4 } from 'three'
 import type { Camera } from 'three'
 import { house, roomAt } from '../sim/House.ts'
 
@@ -67,10 +67,10 @@ function faces(sides: Vector4[]): Vector3[][] {
 /** How much light there is at a point in a beam: soft at the edges and where it meets a wall, streaked by the glazing bars, and weaker further in. */
 const lit = (count: number) => /* glsl */`
   uniform vec4 uAcross[${count}], uUp[${count}], uAlong[${count}], uRoom[${count}];
-  uniform vec4 uMore[${count}]; // floor, panes, width, how much it shows
+  uniform vec4 uMore[${count}]; // floor, panes, width, 1 if you're in it
   float lit(vec3 p, int i) {
     vec4 q = vec4(p, 1.0);
-    float u = dot(uAcross[i], q), v = dot(uUp[i], q), far = dot(uAlong[i], q), soft = 0.1 + 0.05 * far;
+    float u = dot(uAcross[i], q), v = dot(uUp[i], q), far = dot(uAlong[i], q), soft = 0.16 + 0.06 * far;
     vec2 edge = smoothstep(vec2(0.0), vec2(soft), vec2(u, v)) * smoothstep(vec2(0.0), vec2(soft), 1.0 - vec2(u, v));
     float pane = fract(u * uMore[i].y), bar = min(pane, 1.0 - pane) / uMore[i].y * uMore[i].z / (0.035 + 0.02 * far), rail = abs(v - 0.62) / (0.04 + 0.02 * far);
     float wall = min(min(p.x - uRoom[i].x, uRoom[i].z - p.x), min(p.z - uRoom[i].y, uRoom[i].w - p.z));
@@ -90,7 +90,7 @@ export class Air {
 
   constructor() {
     const { beams } = this, at: number[] = [], beam: number[] = []
-    this.more = beams.map((b) => new Vector4(b.floor, b.panes, b.wide, 1))
+    this.more = beams.map((b) => new Vector4(b.floor, b.panes, b.wide, 0))
     const uniforms = { uAcross: { value: beams.map((b) => b.across) }, uUp: { value: beams.map((b) => b.up) }, uAlong: { value: beams.map((b) => b.along) }, uRoom: { value: beams.map((b) => b.room) }, uMore: { value: this.more }, uSun: { value: SUN }, uTime: this.time, uView: this.view }
     // Light is added to the finished picture, so none of this is tone mapped.
     const common = { uniforms, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }
@@ -108,12 +108,18 @@ export class Air {
 
     const shape = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(at, 3)).setAttribute('beam', new Float32BufferAttribute(beam, 1))
     this.shafts = new Mesh(shape, new ShaderMaterial({
-      ...common,
+      ...common, side: DoubleSide,
       vertexShader: /* glsl */`
         attribute float beam;
+        uniform vec4 uMore[${beams.length}];
         varying vec3 vAt;
         flat varying int vBeam;
-        void main() { vAt = position; vBeam = int(beam + 0.5); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+        void main() {
+          vAt = position; vBeam = int(beam + 0.5);
+          gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+          // From inside, the light is in front of everything.
+          if (uMore[vBeam].w > 0.5) gl_Position.z = -0.999 * gl_Position.w;
+        }`,
       fragmentShader: /* glsl */`
         varying vec3 vAt;
         flat varying int vBeam;
@@ -121,18 +127,19 @@ export class Air {
         ${lit(beams.length)}
         float leave(float from, float way, float low, float high) { return ((way > 0.0 ? high : low) - from) / (abs(way) < 1e-5 ? (way < 0.0 ? -1e-5 : 1e-5) : way); }
         void main() {
-          // The nearest side is what's drawn. Work out where this line of sight leaves the beam, and add up the light on the way.
-          vec3 way = normalize(vAt - cameraPosition);
-          vec4 q = vec4(vAt, 1.0), room = uRoom[vBeam];
+          // From outside the near side is drawn, and from inside the far one. Add up the light from where this line of sight goes in to where it comes out.
+          bool inside = uMore[vBeam].w > 0.5;
+          if (gl_FrontFacing == inside) discard;
+          vec3 way = normalize(vAt - cameraPosition), from = inside ? cameraPosition : vAt;
+          vec4 q = vec4(from, 1.0), room = uRoom[vBeam];
           float far = min(leave(dot(uAcross[vBeam], q), dot(uAcross[vBeam].xyz, way), 0.0, 1.0), leave(dot(uUp[vBeam], q), dot(uUp[vBeam].xyz, way), 0.0, 1.0));
-          far = min(far, min(leave(vAt.x, way.x, room.x, room.z), leave(vAt.z, way.z, room.y, room.w)));
-          far = clamp(min(far, leave(vAt.y, way.y, uMore[vBeam].x, 99.0)), 0.0, 6.0);
+          far = min(far, min(leave(from.x, way.x, room.x, room.z), leave(from.z, way.z, room.y, room.w)));
+          far = clamp(min(far, leave(from.y, way.y, uMore[vBeam].x, 99.0)), 0.0, 6.0);
           float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 0.0;
-          for (int i = 0; i < 6; i++) sum += lit(vAt + way * far * (float(i) + grain) / 6.0, vBeam);
+          for (int i = 0; i < 6; i++) sum += lit(from + way * far * (float(i) + grain) / 6.0, vBeam);
           // Dust glows most when you look towards the light. Looking straight along a beam mustn't fill the screen.
           float facing = dot(way, uSun), glow = (1.0 - exp(-0.55 * sum / 6.0 * far)) * (0.8 - 0.4 * facing) * (1.0 - 0.6 * pow(abs(facing), 6.0));
-          glow *= uMore[vBeam].w * smoothstep(0.05, 0.7, length(vAt - cameraPosition));
-          gl_FragColor = vec4(vec3(1.0, 0.8, 0.53) * glow * 0.3 + (grain - 0.5) / 255.0, 1.0);
+          gl_FragColor = vec4(vec3(1.0, 0.8, 0.53) * glow * 0.85 + (grain - 0.5) / 255.0, 1.0);
         }`,
     }))
     this.shafts.renderOrder = 3
@@ -152,7 +159,7 @@ export class Air {
           vec3 at = position + vec3(sin(t + drift.x) + 0.4 * sin(t * 2.3 + drift.y), 0.7 * sin(t * 0.8 + drift.y), cos(t * 0.9 + drift.x) + 0.4 * cos(t * 1.9 + drift.y)) * 0.16;
           vec4 seen = viewMatrix * vec4(at, 1.0);
           gl_Position = projectionMatrix * seen;
-          float wide = (0.0016 + 0.0026 * drift.w * drift.w) * projectionMatrix[1][1] * uView.w * 0.5 / -seen.z;
+          float wide = (0.002 + 0.0034 * drift.w * drift.w) * projectionMatrix[1][1] * uView.w * 0.5 / -seen.z;
           // A speck smaller than a pixel or two gets fainter instead.
           gl_PointSize = max(wide, 2.0) * 1.8;
           vGlow = lit(at, int(beam + 0.5)) * min(1.0, wide * wide / 4.0) * smoothstep(0.12, 0.4, -seen.z) * smoothstep(5.0, 2.5, -seen.z)
@@ -162,7 +169,7 @@ export class Air {
         varying float vGlow;
         void main() {
           float away = length(gl_PointCoord - 0.5) * 2.0;
-          gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * vGlow * 0.95 * pow(max(0.0, 1.0 - away), 1.6), 1.0);
+          gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * vGlow * 1.7 * pow(max(0.0, 1.0 - away), 1.6), 1.0);
         }`,
     }))
     this.dust.renderOrder = 4
@@ -172,13 +179,7 @@ export class Air {
 
   update(dt: number, camera: Camera) {
     if (!this.calm.matches) this.time.value += dt
-    // A beam fades away as the camera goes into it.
-    for (const [i, b] of this.beams.entries()) {
-      let out = -Infinity
-      for (const s of b.sides) out = Math.max(out, over(s, camera.position))
-      const k = Math.min(1, Math.max(0, out / 0.5))
-      this.more[i]!.w = k * k * (3 - 2 * k)
-    }
+    for (const [i, b] of this.beams.entries()) this.more[i]!.w = b.sides.every((side) => over(side, camera.position) < 0) ? 1 : 0
   }
 
   dispose() { for (const o of [this.shafts, this.dust]) { o.geometry.dispose(); o.material.dispose() } }
