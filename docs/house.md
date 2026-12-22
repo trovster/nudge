@@ -21,7 +21,7 @@ One GLB with one node per room, `room_<id>`, and inside it:
 Meshes keep the room's own faces only: nothing between rooms is modelled twice, and faces nobody can ever see (backs against walls, undersides on the floor) are deleted.
 
 - **UV 0** is for the materials, at real scale. **UV 1** (`TEXCOORD_1`) is unique across the whole room, for the baked light.
-- **Materials** come from one shared library (`scripts/house/kit.py`), named for what they are: `oak`, `walnut`, `painted_cream`, `wool_mustard`, `tile_floor`, `brass`… About 35 in all. Tiled textures are 1024 px, WebP, with colour, normal and roughness. A room should use at most 20 of them, because each one is a draw call. Small one-off details (book spines, picture art, labels) share one 2048 px `atlas` material.
+- **Materials** come from one shared library (`scripts/house/kit.py`), named for what they are: `oak`, `walnut`, `painted_cream`, `wool_mustard`, `tile_floor`, `brass`… About 35 in all. Tiled textures are 1024 px, WebP, with colour, normal and roughness (`compress.mjs` halves the last two, and shrinks plain colours to a few pixels, to save memory on phones). A room should use at most 20 of them, because each one is a draw call. Small one-off details (book spines, picture art, labels) share one 2048 px `atlas` material.
 - The game merges everything in a room that shares a material, so pieces must not rely on their own node after loading.
 - No lights, cameras or animations in the file.
 

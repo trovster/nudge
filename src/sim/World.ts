@@ -133,11 +133,14 @@ export class World {
     return hit ? { y: y - hit.timeOfImpact, collider: hit.collider } : undefined
   }
   /** How far you can go from one point towards another before a wall is in the way, 0-1. */
-  clear(from: Point, to: Point, radius: number) {
+  clear(from: Point, to: Point, radius: number, mask = WALL | PANE) {
     const way = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
-    const hit = this.physics.castShape(from, STRAIGHT, way, new RAPIER.Ball(radius), 0, 1, false, undefined, only(WALL | PANE))
+    const hit = this.physics.castShape(from, STRAIGHT, way, new RAPIER.Ball(radius), 0, 1, false, undefined, only(mask))
     return hit ? hit.time_of_impact : 1
   }
+
+  /** Is this spot inside a piece of furniture? */
+  inside(at: Point, radius: number) { return !!this.physics.intersectionWithShape(at, STRAIGHT, new RAPIER.Ball(radius), undefined, only(FURNITURE)) }
 
   /** Taps a thing a short, predictable way. `heading` is the cat's. */
   tap(t: Thing, heading: number, at: Point) {

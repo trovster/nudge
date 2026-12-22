@@ -1,6 +1,5 @@
 import './style.css'
 import { Game } from './game/Game.ts'
-import { World } from './sim/World.ts'
 
 // iOS home-screen apps under the translucent status bar can lay out one status bar short of the screen, leaving a strip at the
 // bottom, and report it inconsistently. A full-screen app is the size of the screen, so when the window is full width, size the
@@ -20,7 +19,8 @@ for (const type of ['gesturestart', 'gesturechange']) addEventListener(type, (e)
 
 const splash = document.getElementById('splash')!
 try {
-  const game = new Game(document.querySelector('canvas')!, await World.create(), () => splash.classList.add('done'))
+  const bar = splash.querySelector('progress')!
+  const game = await Game.create(document.getElementById('app')!, (part) => { bar.value = part }, () => splash.classList.add('done'))
   if (import.meta.env.DEV) Object.assign(window, { game })
   if (import.meta.hot) import.meta.hot.dispose(() => game.dispose())
 } catch (error) {

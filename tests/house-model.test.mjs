@@ -170,9 +170,12 @@ test('shared material library and unlit garden', () => {
       assert(m.getNormalTexture() && m.getMetallicRoughnessTexture(), name)
       for (const map of [texture, m.getNormalTexture(), m.getMetallicRoughnessTexture()]) {
         assert.equal(map.getMimeType(), 'image/webp')
-        const size = name === 'atlas' ? 2048 : 1024
-        assert.deepEqual(map.getSize(), [size, size], name)
+        const most = name === 'atlas' ? 2048 : 1024, [width, height] = map.getSize()
+        assert(width === height && width <= most, name)
       }
     }
   }
+  // A phone keeps them all in memory at once, uncompressed.
+  const memory = root.listTextures().reduce((all, t) => all + t.getSize()[0] * t.getSize()[1] * 4 * 4 / 3, 0)
+  assert(memory < 200 * 1024 ** 2, `${Math.round(memory / 1024 ** 2)} MB of textures`)
 })

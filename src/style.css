@@ -106,6 +106,8 @@ svg { display: block; }
 #app:has(#paw[data-does='eat']) .keys .d-eat,
 #app:has(#paw[data-does='curl']) .keys .d-curl { display: inline; }
 #app:has(#jump[data-ready]:not([data-ready='false'])) .k-jump kbd { background: var(--mustard); border-color: var(--mustard); }
+.keys { transition: opacity 1s; }
+.learnt .keys { opacity: 0; }
 .touch .keys { display: none; }
 @media (orientation: portrait) { .touch .dock { bottom: calc(218px + var(--bottom)); } }
 @media (orientation: landscape) { .touch .dock { left: calc(230px + var(--left)); right: calc(230px + var(--right)); } }
@@ -136,6 +138,8 @@ h2 { font-size: 36px; font-weight: 650; line-height: 1.2; font-variation-setting
   .touch .card .for-keys { display: none; }
   #resume { grid-column: 2; grid-row: 1; min-width: 160px; min-height: 50px; }
 }
+
+.stats { position: absolute; left: calc(8px + var(--left)); top: calc(8px + var(--top)); padding: 4px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.55); color: #fff; font: 12px/1.4 ui-monospace, monospace; white-space: pre; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition-property: opacity, visibility !important; animation: none !important; }
