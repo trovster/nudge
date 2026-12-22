@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; height: 100dvh; margin: 0; overflow: hidden; }
+body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+.standalone #app { position: absolute; height: var(--app-h, 100%); }
+canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }

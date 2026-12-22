@@ -3,5 +3,24 @@
   "description": "A cosy physics sandbox: you're a tabby cat with a whole house to wander, and plenty to push off the shelves.",
   "private": true,
   "version": "0.0.0",
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "test": "node --test tests/*.test.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "startup": "python3 scripts/startup-images.py > /dev/null"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.5"
+  }
 }
