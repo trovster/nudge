@@ -73,7 +73,8 @@
     </style>
     <title>Nudge</title>
   </head>
-  <body>
+  <!-- Stops iPhones zooming in on a double tap. CSS touch-action and the viewport tag aren't enough. -->
+  <body ondblclick="event.preventDefault()">
     <div id="app" data-state="title">
       <canvas role="img" aria-label="A tabby cat in a sunny house"></canvas>
 
