@@ -15,6 +15,7 @@ const Y = new Vector3(0, 1, 0)
 const STRIDES = { walk: 0.8 * WALK, trot: 0.44 * TROT }
 /** When each paw comes down in a walk, as a part of the cycle: hind left, front left, hind right, front right. */
 const FALLS = [0, 0.25, 0.5, 0.75]
+const BODY = ['pelvis', 'spine_2', 'spine_3', 'chest', 'neck_2', 'head']
 const LEGS = [['front_l_2', 'front_l_3', 'front_l_4'], ['front_r_2', 'front_r_3', 'front_r_4'], ['hind_l_1', 'hind_l_2', 'hind_l_4'], ['hind_r_1', 'hind_r_2', 'hind_r_4']] as const
 
 /** Where the cat is in this frame, between two steps of the world. */
@@ -130,6 +131,9 @@ export class CatModel {
     this.face(dt)
     this.fur?.update(dt)
   }
+
+  /** Is this spot inside its body? */
+  holds(at: Vector3) { return BODY.some((name) => this.bones.get(name)!.getWorldPosition(v1).distanceTo(at) < 0.13) }
 
   // The clips
 

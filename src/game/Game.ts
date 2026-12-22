@@ -246,6 +246,7 @@ export class Game {
     const k = this.accumulator / STEP, { cat, chase, scene } = this, { camera } = chase
     cat.update(k, dt, camera.position)
     chase.update(cat.at, dt, this.input.takeLook(), this.state === 'title' ? 'title' : this.state === 'asleep' ? 'nap' : 'play', this.calm.matches, cat.watched?.body.worldCom())
+    cat.root.visible = !cat.holds(camera.position) // squeezed in under something low, look out of its eyes rather than at its insides
     const room = roomAt(cat.at.x, cat.at.y + 0.2, cat.at.z)
     this.house.see(camera)
     if (room !== this.room) { this.room = room; scene.environment = this.light.in(room) }

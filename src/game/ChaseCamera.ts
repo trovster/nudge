@@ -78,7 +78,7 @@ export class ChaseCamera {
     const x = tx - Math.sin(this.yaw) * flat, y = Math.max(ty + Math.sin(down) * far, this.y + 0.07), z = tz - Math.cos(this.yaw) * flat
 
     // Come in at once when there's a wall, and back out slowly.
-    let free = Math.max(0.16, this.world.clear({ x: tx, y: ty, z: tz }, { x, y, z }, 0.1) - 0.02)
+    let free = Math.max(0.05, this.world.clear({ x: tx, y: ty, z: tz }, { x, y, z }, 0.1) - 0.02)
     // Furniture on the way dissolves, but the camera can't be inside it.
     while (free > 0.2 && this.world.inside({ x: tx + (x - tx) * free, y: ty + (y - ty) * free, z: tz + (z - tz) * free }, 0.07)) free -= 0.06
     this.near = free < this.near || first ? free : this.near + (free - this.near) * ease(2.2, dt)
