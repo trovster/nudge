@@ -83,8 +83,7 @@ export class Game {
     this.light = new Light(coarse ? 2048 : 4096)
     this.scene.add(this.house.root, this.things.root, this.cat.root, this.effects.root, this.air.root, this.light.sun, this.light.sun.target, this.light.kept)
     this.scene.environmentIntensity = 1.9 // The rooms' pictures hold less light than the baked walls do.
-    this.keep()
-    this.light.capture(this.renderer, this.scene, this.house, [this.things.root, this.cat.root, this.effects.root, this.air.root])
+    this.expose()
     for (const w of house.walls) for (const o of w.openings) if (o.kind === 'window') this.windows.push(w.axis === 'x' ? { x: o.at, y: house.floors[w.floor]! + 1, z: w.at } : { x: w.at, y: house.floors[w.floor]! + 1, z: o.at })
 
     this.input = new Input(root, { jump: () => this.act('jump'), paw: () => this.act('paw'), meow: () => this.act('meow'), pause: () => this.pause(), mute: () => this.mute() })
@@ -98,6 +97,8 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { if (this.state === 'playing') this.pause(); this.sound?.setActive(false) } else { this.sound?.setActive(this.state === 'playing' || this.state === 'asleep'); this.stayAwake() }
     }, { signal })
+    // A phone can take the graphics away while you're elsewhere. three.js puts back what was loaded, but not what was drawn here.
+    canvas.addEventListener('webglcontextrestored', () => { this.expose(); this.draw(0) }, { signal })
     if (query.has('stats')) { this.stats = document.createElement('output'); this.stats.className = 'stats'; root.append(this.stats) }
     this.showMuted()
 
@@ -241,6 +242,12 @@ export class Game {
     if (this.drawn) { this.drawn(); this.drawn = undefined! }
   }
 
+  /** Draws the kept shadows and the light of each room. */
+  private expose() {
+    this.keep()
+    this.light.capture(this.renderer, this.scene, this.house, [this.things.root, this.cat.root, this.effects.root, this.air.root])
+    this.room = ''
+  }
   private keep() { this.house.casting(() => this.things.casting(() => this.light.keep(this.renderer, this.scene, [this.house.root, this.things.root]))) }
 
   dispose() {
