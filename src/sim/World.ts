@@ -277,7 +277,7 @@ export class World {
   private spill(t: Thing, at: Point) {
     t.spilt = true
     const floor = this.below(at.x, at.y + 0.05, at.z, 3, WALL | FURNITURE | STEPS)
-    this.tell({ type: 'spill', at: { x: at.x, y: floor?.y ?? at.y, z: at.z }, spill: t.kind.spills!, size: Math.cbrt(t.kind.size[0] * t.kind.size[1] * t.kind.size[2]) })
+    this.tell({ type: 'spill', at: { x: at.x, y: floor?.y ?? at.y, z: at.z }, thing: t.id, spill: t.kind.spills!, size: Math.cbrt(t.kind.size[0] * t.kind.size[1] * t.kind.size[2]) })
   }
   shatter(t: Thing) {
     const { body } = t, p = body.translation(), q = body.rotation(), v = body.linvel(), boxes = pieces[t.name] ?? [], b = t.before

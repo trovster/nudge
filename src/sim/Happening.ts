@@ -10,7 +10,7 @@ export type Happening =
   | { type: 'tap'; at: Point; material: Material; mass: number }
   | { type: 'hit'; at: Point; material: Material; surface: Surface; speed: number; mass: number }
   | { type: 'break'; at: Point; thing: number; material: Material; mass: number }
-  | { type: 'spill'; at: Point; spill: Spill; size: number }
+  | { type: 'spill'; at: Point; thing: number; spill: Spill; /** Roughly how wide the thing was, in metres. */ size: number }
   | { type: 'jump' | 'wake' | 'sleep' | 'meow' | 'bite' }
   | { type: 'land'; surface: Surface; heavy: boolean }
   | { type: 'fill'; at: Point }
