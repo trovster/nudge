@@ -66,7 +66,7 @@ def oven():
     def drape(u,v):
         return ((u-.5)*(.238-.039*v)+.047+.006*sin(v*6+u),
                 .336+.353*v+.008*sin(9*u+v*4)*(1-v),
-                .309+(.008*sin(18*u+2*v)+.002*cos(11*v+u*6))*(1-v**6))
+                .307+(.008*sin(18*u+2*v)+.002*cos(11*v+u*6))*(1-v**6))
     cloth('linen',drape,30,18)
     def wrap(u,v):
         x,y,z=drape(u,1)

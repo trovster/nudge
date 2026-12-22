@@ -88,7 +88,7 @@ for (const room of house.rooms) {
     const map = readFileSync(file('light_' + id + '.webp'))
     lights += map.length
     assert.equal(map.toString('ascii', 8, 16), 'WEBPVP8 ')
-    const res = ['bathroom', 'landing', 'hall'].includes(id) ? 1024 : 2048
+    const res = ['bathroom', 'landing'].includes(id) ? 1024 : 2048
     assert.equal(map.readUInt16LE(26) & 0x3fff, res)
     assert.equal(map.readUInt16LE(28) & 0x3fff, res)
     assert(map.length > 2000)

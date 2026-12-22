@@ -113,6 +113,8 @@ def walls(room):
                         a=R
                     segment(a,b,0,H)
     if name=='kitchen':
+        # The end of the wall behind the bowls, which no room's edge runs along.
+        with pose((1.05,0,0),90):segment(.45,.55,0,H)
         for a,b,h in [(-.25,1.5,1.58),(1.5,2.9,1.087),(2.9,4.5,1.45)]:
             face('tile_metro',a,b,.92,h,-3.497)
             box('brass',((a+b)/2,h,-3.494),(b-a,.009,.013))

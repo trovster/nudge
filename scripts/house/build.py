@@ -88,7 +88,7 @@ def pack(charts,res):
 class Room:
     def __init__(self,name,r):
         self.name=name
-        self.res=1024 if name in ('hall','bathroom','landing') else 2048
+        self.res=1024 if name in ('bathroom','landing') else 2048
         self.path=OUT/f'light_{name}.webp'
         self.pieces={}
         floor=HOUSE['floors'][r['floor']]
@@ -156,7 +156,7 @@ class Room:
         # so its indirect bounce survives while its direct shadows stay live.
         for mode in ('DIRECT','INDIRECT'):
             sun.data.energy=0 if mode=='DIRECT' else 5.8
-            scene.cycles.samples=2 if args.draft else (7 if mode=='DIRECT' else 13)
+            scene.cycles.samples=2 if args.draft else (32 if mode=='DIRECT' else 48)
             bpy.ops.object.bake(type='DIFFUSE',pass_filter={mode},uv_layer='Light')
             buf=np.empty_like(total);img.pixels.foreach_get(buf.ravel())
             total+=buf

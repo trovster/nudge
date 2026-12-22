@@ -27,7 +27,7 @@ Meshes keep the room's own faces only: nothing between rooms is modelled twice, 
 
 ## Baked light
 
-`public/assets/models/light_<room>.webp`, 2048 px (1024 px for the bathroom, hall and landing), painted on UV 1.
+`public/assets/models/light_<room>.webp`, 2048 px (1024 px for the bathroom and landing), painted on UV 1.
 
 - It holds the light only, not the colours of the materials: sky through the windows, lamps, and light bounced from everywhere, **including** the bounced light of the sun. It leaves out the sun's **direct** light, because the game draws the live sun itself so that the cat and objects cast real shadows.
 - The sun shines along `sun` in the table: a warm, low, late-afternoon sun from the south-west.
