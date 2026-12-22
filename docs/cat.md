@@ -94,3 +94,12 @@ The game draws the fur by repeating `coat` in thin layers. It reads two extra ve
 - Planted paws don't slide or sink: while a paw is on the floor it moves backwards in the clip at exactly the speed given above, and stays within 8 mm of the floor.
 - `blink` and `soft` are not keyed. The game drives them, except that you may assume it closes the eyes during `sleep`.
 - In `sleep` the cat lies within 25 cm of the origin and touches the floor along its side. No leg may poke through the body in any clip.
+
+## Rebuilding
+
+```sh
+blender -b -t 2 --factory-startup --python-exit-code 1 -P scripts/cat/cat.py -- --quick
+node scripts/compress.mjs cat
+```
+
+Keep `-t 2`. With more threads, Blender 5.3 lays the coat out badly on its texture and can put one piece on top of another; the script stops if that happens. It takes about half a minute. Run `npm run artwork` afterwards, because the social card shows the cat.

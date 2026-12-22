@@ -273,7 +273,8 @@ def nose(center,width,mat):
     d((0,-4,-7),(16,13,12),4)
     for s in (1,-1):
         d((s*15,-3,-1),(10,11,10),3)
-        d((s*13,-14,-2),(6,8,5),2,15,True,s*25)
+        d((s*12,-14,-3),(5.6,8,4.9),2,15,True,s*25)
+        d((s*17,-12,0),(7,5,2.2),1.5,8,True,s*15)
     o=clay.surface('Nose',mat,330,3)
     p=points(o)*(width/51)+np.array(center)
     o.data.vertices.foreach_set('co',(p*.001).astype('f').ravel())

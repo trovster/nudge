@@ -53,7 +53,7 @@ def skeleton():
     chain('pelvis',[f'tail_{i+1}' for i in range(8)],tail)
     for s,k in sides:
         for part,parent,path in [('eye','head',[orb,(20,-252,257)]),
-              ('ear','head',[(33,-204,277),(41,-201,304),(52,-195,330)]),
+              ('ear','head',[(34,-205,273),(42,-201,296),(51,-197,318)]),
               ('front','chest',front),('hind','pelvis',hind)]:
             names=[f'{part}_{k}_{i+1}' for i in range(len(path)-1)]
             chain(parent,['eye_'+k] if part=='eye' else names,np.array(path)*[s,1,1])
@@ -61,7 +61,7 @@ def skeleton():
     return c.rig
 
 def lip(x,y):
-    return 225.8+1.55*np.exp(-(x/5)**2)-.89*np.exp(-((abs(x)-12)/5)**2)+.3*ramp(y,-256,-233)
+    return 227.05+1.87*np.exp(-(x/5.4)**2)-.34*np.exp(-((abs(x)-8)/3.5)**2)+.3*ramp(y,-256,-233)
 
 def sculpt():
     pitch=1.25
@@ -76,18 +76,18 @@ def sculpt():
     d((0,-148,211),(44,46,73),14,38)
     d((0,-173,231),(40,41,56),12,41)
     # Skull, bridge, chin and split whisker pads.
-    d((0,-207,256),(49,46,43),9)
-    d((0,-224,242),(40,32,29),6)
+    d((0,-207,256),(45,46,43),15)
+    d((0,-224,242),(34,31,26),9)
     d((0,-248,248),(12,19,15),4,37)
-    d((0,-245,225),(21,18,12),3,5)
+    d((0,-245,225),(14.4,15.8,10.2),5,5)
     for s,k in sides:
         def dab(x,y,z,a,b,h,f=6,angle=0):
             d((s*x,y,z),(a,b,h),f,angle)
-        dab(28,-216,244,24,31,25,7,12)
-        dab(23,-231,271,20,18,12,6,-8)
-        dab(12,-249,236,15,18,12,3,7)
-        dab(26,-232,237,15,17,14,4)
-        d((s*21,-248,257),(11.6,12,10.6),2,0,True,s*9)
+        dab(25,-215,251,20,31,21,10,10)
+        dab(21,-230,269,18,18,13,9,-8)
+        dab(10,-250,236,14,18,12.8,3,8)
+        dab(22,-232,241,14,17,14,7)
+        d((s*21,-248,257),(11.65,12,10.35),3.8,0,True,s*9)
         # Shoulder blade, deltoid, triceps, elbow and wrist.
         dab(35,-106,199,23,37,49,9,-29)
         dab(37,-129,167,22,31,47,8,21)
@@ -111,7 +111,7 @@ def sculpt():
                 dab(u+i*8.3,y-18+abs(i)*4,9,5.9,12,10.9-abs(i),1.3,-13)
     x,y,z=np.ogrid[-85:85:pitch,-280:-220:pitch,210:240:pitch]
     f=field.field[:,:48,176:200]
-    end=-229-y-.021*x*x
+    end=-231-y-.054*x*x
     f[:]=np.maximum(f,np.minimum(end,2.34*ramp(end,0,7)-abs(z-lip(x,y))))
     o=field.surface('Coat',coat,0,3)
     c.apply(o,'DECIMATE',ratio=24400/(len(o.data.polygons)*2),use_collapse_triangulate=True)
@@ -128,16 +128,33 @@ def sculpt():
         normal=(b-a).cross(d-a).normalized()
         if abs((v.co-a).dot(normal))<.00029:
             c.bmesh.ops.dissolve_verts(bm,verts=[v])
+    # At the corners of the mouth that can leave a triangle attached to nothing.
+    c.bmesh.ops.delete(bm,geom=[f for f in bm.faces if all(e.is_boundary for e in f.edges)],context='FACES')
+    # Ease out the folds where the slit of the mouth pinches shut.
+    for _ in range(12):
+        bm.normal_update()
+        tight={v for e in bm.edges if len(e.link_faces)==2 and e.verts[0].co.y<-.24
+               and e.link_faces[0].normal.dot(e.link_faces[1].normal)<-.3 for v in e.verts}
+        if not tight:
+            break
+        c.bmesh.ops.smooth_vert(bm,verts=list(tight),factor=.5,use_axis_x=True,use_axis_y=True,use_axis_z=True)
+    print('Mouth folds left',len(tight))
     bm.to_mesh(o.data)
     bm.free()
     p=points(o)
     x,y,z=p.T
     z[:]=np.maximum(.65,z-.7*ramp(z,12,1))
     dz=z-lip(x,y)
-    z-=np.tanh(dz/1.6)*1.92*ramp(-229-y-.021*x*x,0,7)*ramp(abs(dz),10,2)
+    z-=np.tanh(dz/1.6)*2.06*ramp(-231-y-.054*x*x,0,7)*ramp(abs(dz),10,2)
+    # Tuck the mandible behind the pads and round over the vermilion.
+    # Preserve the two banks of the slit for skinning, even when the
+    # rolled upper edge overlaps the lower one in the closed pose.
+    jaw=ramp(-231-y-.054*x*x,0,8)*ramp(dz,1,-1)
+    z-=.79*ramp(y,-246,-261)*ramp(abs(x),17,8)*ramp(dz,0,2)*ramp(dz,8,3)
+    y+=1.8*ramp(y,-243,-260)*ramp(dz,0,-1)*ramp(abs(x),4,14)
     o.data.vertices.foreach_set('co',(p*.001).ravel())
     o.data.update()
-    return o
+    return o,jaw
 
 def plume():
     # Hermite centre line with rounded end cap.
@@ -151,18 +168,27 @@ def plume():
     radii=[np.interp(i,[0,5,18,35,38,39,40],[16,14,12.5,11,10,8,3]) for i in range(41)]
     return c.sweep('Tail',rings,[(r,r) for r in radii],coat,steps=16)
 
+def pinna(s,t,u,v):
+    # Flare out of a buried root. The concha rolls into a thinner outer helix.
+    w=(14+8*ramp(t,0,.47))*(1-t**1.8)**.53
+    depth=(9+4*ramp(t,0,.32))*(1-t**1.45)**.58
+    bowl=max(0,-v)**2*ramp(t,.18,.49)*ramp(t,1,.78)
+    pocket=max(0,u)**5*math.exp(-((t-.378)/.055)**2)
+    nick=3.65*max(0,u)**5*max(0,1-abs(t-.61)*15) if s<0 else 0
+    fold=math.exp(-((t-.435-.08*u)/.048)**2)*max(0,-v)*ramp(u,-.35,.52)
+    x=24+27*t**1.18+w*u-nick+1.45*pocket
+    y=-211+13*t+depth*(v+1.61*bowl)+w*.64*u-3.6*pocket-3.2*fold-.55*nick
+    z=257+61*t-2.4*pocket
+    return V((s*x,y,z))
+
 def ear(s):
     rings=[]
     lining=[]
-    for t in np.linspace(0,.975,22):
-        w=(19+6*sin(t*pi))*(1-t**1.37)**.65
-        depth=13*(1-t**1.52)**.64
+    for t in np.linspace(0,.985,22):
         ring=[]
         for a in np.arange(26)*pi/13:
             u,v=cos(a),sin(a)
-            bowl=max(0,-v)**2.2*ramp(t,.12,.43)*ramp(t,1,.73)
-            nick=4.35*max(0,u)**4*max(0,1-abs(t-.52)*12) if s<0 else 0
-            ring.append((s*(30+23*t+w*u-nick),-206+10*t+depth*(v+1.58*bowl)+w*.46*u,270+61*t))
+            ring.append(pinna(s,t,u,v))
             lining.append((t,u,v))
         rings.append(ring)
     # Close the tapered ear with a pole instead of a nearly collinear fan.
@@ -172,7 +198,7 @@ def ear(s):
     pts=np.reshape(rings,(-1,3)).tolist()
     for i in range(26):
         faces.append((21*26+i,21*26+(i+1)%26,len(pts)))
-    pts.append((s*53,-196,331))
+    pts.append(pinna(s,1,0,0))
     lining.append((1,0,0))
     o=mesh('Ear',pts,faces,coat)
     c.orient(o)
@@ -208,7 +234,7 @@ def eyes(s,side):
     skin(globe,'eye_'+side)
     # Lids slide on a slightly larger concentric sphere, rolling into the orbit.
     n=40
-    steps=[-.12,0,.06,.16,.31,.5,.73,1]
+    steps=[-.12,0,.06,.16,.31,.5,.69,.84,1]
     def lid(shut):
         rings=[]
         for t in steps:
@@ -217,17 +243,17 @@ def eyes(s,side):
             for a in np.arange(n)*2*pi/n:
                 u,v=cos(a),sin(a)
                 x=(10.35+7.6*f)*u
-                z=(1-f)*(.9*u+(7.7 if v>0 else 7.1)*v*(1-.27*u*u)*(1-1.024*shut*(1-ramp(f,.07,.6)))
-                         +shut*(2.2*(1-u*u)-1.4))+f*18*v
-                h=max(math.sqrt(max(0,12.64**2-x*x-z*z)),8.7-5*f-2*u*u)-max(0,f-.53)*28+min(t,0)*19
+                z=(1-f)*(.9*u+(6.5 if v>0 else 7.1)*v*(1-.27*u*u)*(1-1.024*shut*(1-ramp(f,.07,.6)))
+                         +shut*(3.2*(1-u*u)-1.8))+f*18*v
+                h=max(math.sqrt(max(0,12.64**2-x*x-z*z)),10.55-3.75*f-3.05*u*u)-max(0,f-.62)*26+min(t,0)*19
                 ring.append(center+float(x)*across+float(z)*up+float(h)*out)
             rings.extend(ring)
         return np.array(rings)
     faces=[(j+i,j+(i+1)%n,j+n+(i+1)%n,j+n+i) for j in range(0,n*(len(steps)-1),n) for i in range(n)]
     o=mesh('Lid',lid(0),faces if s>0 else [f[::-1] for f in faces],coat)
-    return o,lid(1),lid(.55),np.repeat(steps,n)
+    return o,lid(1),lid(.75),np.repeat(steps,n)
 
-def weights(p,part):
+def weights(p,part,jaw):
     x,y,z=p.T
     w={'trunk':np.ones(len(p))}
     for s,side in sides:
@@ -252,17 +278,18 @@ def weights(p,part):
     split(w,'trunk','neck_1',ramp(q,151,218)*ramp(y,-100,-151))
     split(w,'neck_1','neck_2',ramp(q,192,254))
     split(w,'neck_2','head',np.maximum(ramp(q,231,277),ramp(y,-177,-205)))
-    split(w,'head','jaw',ramp(-229-y-.021*x*x,0,8)*ramp(z-lip(x,y),.33,-.33))
+    split(w,'head','jaw',np.pad(jaw,(0,len(p)-len(jaw))))
     for s,k in sides:
-        split(w,'head','ear_'+k+'_1',(part==2)*(x*s>0)*ramp(z,272,288))
-        split(w,'ear_'+k+'_1','ear_'+k+'_2',ramp(z,291,315))
+        split(w,'head','ear_'+k+'_1',(part==2)*(x*s>0)*ramp(z,266,283))
+        split(w,'ear_'+k+'_1','ear_'+k+'_2',ramp(z,284,305))
     for name,lo,hi in [('pelvis',29,136),('spine_1',-21,91),('spine_2',-80,22),('spine_3',-138,-46)]:
         split(w,'trunk',name,ramp(y,lo,hi))
     w['chest']=w.pop('trunk')
     return w
 
 def make_coat():
-    parts=[sculpt(),plume()]
+    trunk,jaw=sculpt()
+    parts=[trunk,plume()]
     lining=[]
     lids=[]
     for s,k in sides:
@@ -289,7 +316,7 @@ def make_coat():
         q[part==3]=np.concatenate([row[i] for row in lids])
         changes.append(q)
     shapes(o,changes)
-    skin(o,weights(p,part))
+    skin(o,weights(p,part,jaw))
     detail=np.zeros_like(p)
     detail[part==2]=lining
     detail[part==3,0]=np.concatenate([row[2] for row in lids])
@@ -297,25 +324,26 @@ def make_coat():
 
 
 def small_parts():
-    nose=c.nose((0,-266,239.6),16.2,leather)
+    nose=c.nose((0,-266.55,239.8),14.9,leather)
     p=points(nose)
     x,y,z=p.T
     x*=.59+.48*ramp(z,234,242)
-    z+=1.2*ramp(abs(x),3,8)
+    z[:]=239.8+.87*(z-239.8)+1.3*ramp(abs(x),3,7)
+    y[:]=-266.55+.82*(y+266.55)
     nose.data.vertices.foreach_set('co',(p*.001).ravel())
-    rim=np.maximum(ramp(y,-270.2,-268.7),ramp(abs(x),5.8,7.1))
-    colors(nose,tint((.68,.31,.285),(.074,.031,.027),rim))
+    rim=np.maximum(ramp(y,-269.55,-268.65),ramp(abs(x),5.8,7.1))
+    colors(nose,tint((.58,.287,.325),(.109,.049,.057),rim))
     parts=[]
     def bead(name,loc,radii,mat,rgb,bone,n=9,m=5,angle=0):
         o=oval(name,loc,radii,mat,n,m,angle)
         colors(o,np.tile(rgb,(n*m,1)))
         return skin(o,bone)
     for i,bone in enumerate(['head','jaw']):
-        parts.append(bead('Gum',(0,-244,228-i*3.5),(16,16.4,1.65),mouth,(.026,.006,.008),bone,14,6,5))
+        parts.append(bead('Gum',(0,-244,229-i*4.4),(11,12.6,1.52),mouth,(.026,.006,.008),bone,14,6,5))
         for s,_ in sides:
-            for y,h in [(-256,4),(-247,2)]:
-                parts.append(c.tooth((s*(9+2*i),y+2*i,228.6-i*5),h*(1.6*i-1),(1.35,1.65),mouth,bone))
-    parts.append(c.tongue((0,-246,226.2),(10.6,14,2.15),mouth,droop=.02))
+            for y,h in [(-255,4.7),(-247,2)]:
+                parts.append(c.tooth((s*(7.4+i),y+2*i,229.1-i*4.1),h*(1.6*i-1),(1.35,1.65),mouth,bone))
+    parts.append(c.tongue((0,-246.5,227.55),(8.6,13.55,2.35),mouth,droop=.02))
     join(parts,'Mouth')
     parts=[]
     for s,k in sides:
@@ -336,10 +364,37 @@ def small_parts():
             a,b,d=rng.uniform(-1,1,3)
             row=j%4
             start=V((s*(21+j%3*3),-241,273+j%3)) if brow else V((s*(12+row*2),-263+row*1.8,230+j%3*3))
-            delta=V((s*(15+12*a),-24+7*b,33+8*d)) if brow else V((s*(58+13*a),-14+24*b,(j-6)*4+4*d))
-            line=[start+delta*t+V((0,-10,9))*sin(t*pi) for t in np.linspace(0,1,8)]
-            parts.append(c.sweep('Vibrissa',line,[(r,r) for r in np.linspace(.233,.032,8)],ivory,(0,0,1),3))
-    skin(join(parts,'Whiskers'),'head')
+            delta=V((s*(12+10*a),-19+6*b,24+7*d)) if brow else V((s*(58+13*a),-14+24*b,(j-6)*4+4*d))
+            bow=V((0,-3.2,1.6)) if brow else V((0,-7,6))
+            line=[start+delta*t+bow*(4*t*(1-t)) for t in np.linspace(0,1,10)]
+            parts.append(c.sweep('Vibrissa',line,[(r,r) for r in np.linspace(.199,.027,10)],ivory,(0,0,1),3))
+    whiskers=skin(join(parts,'Whiskers'),'head')
+    # Fine, tapered guard hairs, anchored to the moving front rim.
+    tufts=[]
+    for s,k in sides:
+        verts,faces=[],[]
+        for i in range(72):
+            t=rng.uniform(.42,.8)
+            u=rng.uniform(-.97,-.58)
+            root=pinna(s,t,u,-math.sqrt(1-u*u))
+            reach=rng.uniform(8,21)*(1-.67*ramp(t,.6,.85))
+            delta=V((s*reach,reach*.57,rng.uniform(-1,12)))
+            start=len(verts)
+            for j in range(4):
+                a=j/3
+                center=root+delta*a+V((0,-1.9,1.35))*sin(pi*a)
+                width=V((0,.02,.105))*(1-.9*a)
+                verts.extend([center-width,center+width])
+                if j:
+                    b=start+j*2
+                    faces.append((b-2,b-1,b+1,b) if s<0 else (b,b+1,b-1,b-2))
+        o=mesh('Furnishings',verts,faces,ivory)
+        z=points(o)[:,2]
+        root=np.repeat(z[::8],8)
+        blend=ramp(root,284,305)
+        ear=ramp(root,266,283)
+        tufts.append(skin(o,{'head':1-ear,'ear_'+k+'_1':ear*(1-blend),'ear_'+k+'_2':ear*blend}))
+    join([whiskers,*tufts],'Whiskers')
 
 rig=skeleton()
 cat,part,detail=make_coat()
@@ -349,11 +404,17 @@ print('Triangles',[(o.name,sum(len(f.vertices)-2 for f in o.data.polygons)) for 
 
 import review, fur, motion
 length,comb=fur.groom(cat,part,detail,tail,lip)
+head_only='--head' in sys.argv
+if head_only:
+    work=c.ROOT/'preview'/Path(sys.argv[sys.argv.index('--head')+1]).name
+    work.mkdir(parents=True,exist_ok=True)
 tri,uv=fur.bake(cat,part,detail,tail,lip,length,comb,work,1024 if draft else 2048)
-if not draft or '--export' in sys.argv:
+if head_only:
+    review.head(work,cat,rig,tri,uv,length,comb,draft)
+elif not draft or '--export' in sys.argv:
     motion.export(work/'cat.raw.glb',bones)
-if '--quick' not in sys.argv:
+if not head_only and '--quick' not in sys.argv:
     groom=review.groom_preview(cat,tri,uv,length,comb,draft)
-    review.turntable(work,cat,rig,draft)
+    review.turntable(work,cat,rig,draft,tri,uv,length,comb)
     groom.hide_render=True
-    review.strips(work,cat,rig,bones,draft,length,comb)
+    review.strips(work,cat,rig,bones,draft,tri,uv,length,comb)

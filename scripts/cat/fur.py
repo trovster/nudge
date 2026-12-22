@@ -14,30 +14,53 @@ def groom(o,part,detail,tail,lip):
     x,y,z=p.T
     a=abs(x)
     face=R(y,-166,-216)
-    ruff=R(a,20,43)*R(z,273,246)*R(y,-182,-207)
+    # Follow the convex temples into the cheek. Keep length gradients
+    # broad even where the cheek crosses from the face onto the neck.
+    ruff=R(a,16,44)*R(z,289,245)*R(y,-166,-217)
+    crown=R(y,-146,-221)*R(z,218,270)
     chest=R(y,-125,-167)*R(z,235,190)
     down=R(z,155,90)*R(abs(y),45,84)
     leg=R(z,153,92)*R(abs(y),47,80)
-    fluffy=np.maximum.reduce([R(z,167,115)*(1-leg),chest,ruff,
+    fluffy=np.maximum.reduce([R(z,167,115)*(1-leg),chest,
                               R(y,135,176)*R(z,194,134)*R(z,80,121)])
     length=12-8*face
+    length=mix(length,5.1,crown)
+    length=mix(length,14,ruff)
     length=mix(length,7,leg)
     length=mix(length,22,fluffy)
-    length=mix(length,2.55,np.maximum(R(z,45,21),R(y,-240,-258)))
-    length*=1-R(y,-231,-248)*R(abs(z-lip(x,y)),4,1.1)*R(a,19,9)
+    length=mix(length,2.55,np.maximum(R(z,45,21),R(y,-231,-259)))
+    length*=1-R(y,-231,-248)*R(abs(z-lip(x,y)),4,1.1)*R(a,14,5)
+    # The mouth interior is exposed by rotating the jaw. End the coat
+    # at both banks and the corners, just behind the whisker pads.
+    length*=1-R(y,-226,-232)*R(y,-262,-257)*R(a,20,14)*R(abs(z-lip(x,y)),5.5,2.6)
     length*=1-R(y,-259,-265)*R(a,10,6)*R(abs(z-240),8,3)
     length[part==1]=22
-    length[part==2]=4
-    length[part==3]=R(detail[part==3,0],.13,.55)*4
+    length[part==3]=R(detail[part==3,0],.036,.29)*3.55
     # A vector field projected onto each tangent plane. Its magnitude encodes lay.
     d=np.column_stack((np.sign(x)*(.14+face*.6),1-.83*down,
                        -.27-.94*down-.7*chest-.34*ruff+face*(R(z,238,267)*1.44-.5)))
+    # Aim up over the brow, back over the dome and down behind the jaw.
+    # A smooth midline avoids a sudden change in direction at the parting.
+    flow=np.column_stack((.82*np.tanh(x/16),1+.38*R(z,257,292),
+                          1.42*R(z,234,275)*R(y,-172,-238)-.42-.4*ruff))
+    d=mix(d,flow,(R(y,-148,-204)*R(z,182,232))[:,None])
+    lids=part==3
+    d[lids,0]=np.sign(x[lids])*1.35
+    d[lids,2]=.19+.43*np.tanh((z[lids]-257)/5)
     t=part==1
     along=chain_position(p[t],tail)
     d[t]=np.column_stack([np.interp(along,np.arange(9),v) for v in np.gradient(tail,axis=0).T])
-    d[part==2]=(.01,.36,1)
+    ears=part==2
+    h,u,v=detail[ears].T
+    across=R(-v,.12,.74)*R(h,1,.76)
+    sweep=.83*across-.48*u+.12
+    d[ears]=np.column_stack((np.sign(x[ears])*sweep,.64*sweep+.21,1-.72*across))
+    length[ears]=4-.42*np.maximum(R(h,.64,.96),across)
     n=normals(o)
     strength=.76-.26*fluffy
+    strength=mix(strength,.64,ruff)
+    strength[ears]=.94
+    strength[lids]=.87
     strength[t]=.5
     comb=unit(d-n*(d*n).sum(axis=1)[:,None])*strength[:,None]
     for name,kind,key,v in [('_LENGTH','FLOAT','value',length/30),
@@ -96,7 +119,7 @@ def paint(p,part,detail,along,lip):
     f=tint(f,(122,98,78),R(a,13,5)*R(y,-226,-251))
     arch=z-257-.14*(a-20)
     radius=np.hypot((a-21)/12,arch/10)
-    f=tint(f,(219,202,180),R(radius,1.94,1.16)*R(y,-215,-237)*R(a,3,14))
+    f=tint(f,(219,202,180),R(radius,1.94,1.16)*(.45+.55*R(radius,.72,1.18))*R(y,-215,-237)*R(a,3,14))
     m=a-6-.23*(z-270)-1.5*S(z*.35)
     brow=np.maximum(line(m,2.25,1.6),line(a-21-.37*(z-279),2.8))
     brow=np.maximum(brow,line(z-274-1.05*a,2.6)*R(a,11,4))
@@ -105,18 +128,18 @@ def paint(p,part,detail,along,lip):
     cheek=np.maximum(line(sweep,2.3,1.6),line(sweep+13+3*S(a*.17),3.1,2.9))
     cheek*=R(a,24,36)*R(z,224,242)*.75
     tear=line(a-10+.27*(257-z),1.7,1.25)*R(z,261,254)*R(z,241,249)*R(y,-232,-250)
-    f=tint(f,black,np.maximum.reduce([brow,cheek,tear,R(radius,1.17,1.0)*R(y,-220,-235)]))
+    f=tint(f,black,np.maximum.reduce([brow,cheek,tear]))
     f=tint(f,(184,151,118),R(z,249,239)*R(y,-226,-249))
     blaze=R(z,237+2*S(a*.21)+.12*a,228+.07*a)
     blaze=np.maximum(blaze,R(z,243,235)*R(a,32,16)*R(y,-245,-259))
     f=tint(f,white,blaze)
     for i in range(3):
-        dots=line(z-232-i*3-.13*a,.51,.65)*R(ring((a+i*1.7)/4),.34,.04)*R(a,6,12)*R(a,25,20)
-        f=tint(f,(80,59,45),dots*R(y,-249,-259)*.72)
-    seam=line(z-lip(x,y),.84,.74)*R(-229-y-.021*x*x,0,6)*R(a,17,8)
-    inner=R(y,-259,-248)*R(y,-225,-236)*R(a,21,14)*R(abs(z-lip(x,y)),6,2)
-    philtrum=line(x,.69,.61)*R(y,-257,-263)*R(z,224,229)*R(z,240,235)
-    f=tint(f,(74,52,46),np.maximum.reduce([seam,inner,philtrum]))
+        dots=line(z-231-i*3.1-.14*a,.63,.56)*R(ring((a+i*1.7)/4),.34,.04)*R(a,4,8)*R(a,23,19)
+        f=tint(f,(80,59,45),dots*R(y,-248,-257)*.87)
+    seam=line(z-lip(x,y),.58,.58)*R(-231-y-.054*x*x,0,6)*R(a,13,7)
+    inner=R(y,-259,-254)*R(y,-226,-232)*R(a,18,14)*R(-231-y-.054*x*x,-1,3)*R(abs(z-lip(x,y)),4,1.65)
+    philtrum=line(x,.51,.48)*R(y,-257,-263)*R(z,224,229)*R(z,240,235)
+    f=tint(f,(74,52,46),np.maximum.reduce([seam,inner,philtrum])*R(z,222,225))
     base=tint(base,f,face)
     # Tail, inner pinnae, lash line. Detail coordinates follow the lid during morphs.
     idx=part==1
@@ -125,14 +148,18 @@ def paint(p,part,detail,along,lip):
     base[idx]=tint((112,103,97),(32,28,29),np.maximum(stripe,R(r,7.19,7.4)))
     idx=part==2
     t,u,v=detail[idx].T
-    bowl=R(-v,.36,.85)*R(t,.1,.34)*R(t,1,.87)
-    ear=tint((113,94,76),(45,38,34),R(t,.4,.95))
-    ear=tint(ear,(222,163,157),bowl)
-    ear=tint(ear,white,bowl*(.28+.67*R(abs(u),.22,.77)))
+    bowl=R(-v,.42,.81)*R(t,.28,.5)*R(t,1,.85)
+    ear=tint((113,98,86),(51,45,42),R(t,.26,.81))
+    lining=tint((79,43,56),(202,145,160),R(t,.44,.78))
+    ear=tint(ear,lining,bowl)
+    ear=tint(ear,white,bowl*(.075+.57*R(-u,.17,.77)))
     base[idx]=ear
     idx=part==3
     depth=detail[idx,0]
-    base[idx]=tint((27,19,17),(148,124,98),R(depth,.03,.15))
+    # The lid skin rolls over the globe. Continue the markings from the
+    # socket to the fold, leaving just a narrow pigmented wet edge.
+    lid=tint((123,97,75),base[idx],R(depth,.055,.45))
+    base[idx]=tint((27,19,17),lid,R(depth,.025,.126))
     return base
 
 
@@ -141,11 +168,11 @@ def atlas(o):
     o.data.uv_layers.new(name='Atlas')
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(39),island_margin=.0016,
+    bpy.ops.uv.smart_project(angle_limit=math.radians(40),island_margin=.0016,
                             margin_method='FRACTION',scale_to_bounds=False)
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(margin_method='FRACTION',margin=.0024,shape_method='CONVEX')
+    bpy.ops.uv.pack_islands(margin_method='FRACTION',margin=.0024,shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
     d=o.data
     d.calc_loop_triangles()
@@ -230,6 +257,8 @@ def bake(o,part,detail,tail,lip,length,comb,work,size):
                                   1-slope*slope,.765-.04*grain])
         mask[xy]=True
     print('Atlas occupancy',mask.mean(),flush=True)
+    if mask.mean()<.4:
+        raise ValueError('Blender packs the coat badly with many threads, and can lay pieces over each other: use -t 2')
     # Extrude texels across the gutters for bilinear and mip filtering.
     for _ in range(6):
         prev=mask.copy()
