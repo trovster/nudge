@@ -7,7 +7,7 @@ Modelling dimensions are mm, Z up and -Y forward. Atlas v runs bottom to top.
 """
 import argparse
 import json
-from math import pi, sin, cos, sqrt, atan2, radians, ceil
+from math import pi, sin, cos, sqrt, atan2, radians, ceil, hypot
 from pathlib import Path
 import random
 import subprocess
@@ -690,7 +690,8 @@ def toys(k):
         def dent(p,a):
             x,y,z=p
             if k=='yarn':
-                p*=.993+.007*sin(14*a+z*.4)
+                # Smooth towards the poles, where the bumps would fold over.
+                p*=1-.007*(1-sin(14*a+z*.4))*min(1,hypot(x,y)/(r*.5))**2
             if k=='orange' and z>32:
                 p.z-=2.3*((z-32)/6)**4
             return p
