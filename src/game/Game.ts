@@ -246,11 +246,11 @@ export class Game {
     const k = this.accumulator / STEP, { cat, chase, scene } = this, { camera } = chase
     cat.update(k, dt, camera.position)
     chase.update(cat.at, dt, this.input.takeLook(), this.state === 'title' ? 'title' : this.state === 'asleep' ? 'nap' : 'play', this.calm.matches, cat.watched?.body.worldCom())
-    const { x, y, z } = camera.position, here = roomAt(x, y, z), room = roomAt(cat.at.x, cat.at.y + 0.2, cat.at.z)
-    this.house.look(here, room)
+    const room = roomAt(cat.at.x, cat.at.y + 0.2, cat.at.z)
+    this.house.see(camera)
     if (room !== this.room) { this.room = room; scene.environment = this.light.in(room) }
     cut.uCat.value.set(cat.at.x, cat.at.y + 0.17, cat.at.z).applyMatrix4(camera.matrixWorldInverse)
-    this.things.update(k, dt, (id) => this.house.rooms.get(id)!.group.visible)
+    this.things.update(k, dt, this.house.seen)
     if (this.things.stale) this.keep()
     this.effects.update(dt); this.air.update(dt, camera)
     this.renderer.render(scene, camera)

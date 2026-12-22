@@ -16,6 +16,8 @@ const COVERS = ['#8c3b2e', '#2f5d62', '#c8963e', '#3f4f3a', '#6b3f56', '#d8c7a4'
 const LIT = new Vector4(2.6, 2.1, 1.35, 1), UNLIT = new Vector4(0.8, 0.78, 0.74, 1)
 
 /** Something that moves: where it was a step ago and where it is now, and the instances that draw it. */
+/** Whether anything small shows at a point in a room. */
+type Seen = (room: string, at: Vector3) => boolean
 interface Mover { body: RigidBody; from: Vector3; to: Vector3; turnFrom: Quaternion; turnTo: Quaternion; parts: Part[]; still: boolean; shown: boolean; room: string; /** Its shadow is in the picture that's kept. */ kept: boolean }
 interface Part { batch: BatchedMesh; id: number; name: string }
 
@@ -112,7 +114,7 @@ export class ThingsView {
   }
 
   /** `k` is how far the picture is between the last two steps, 0-1. */
-  update(k: number, dt: number, seen: (room: string) => boolean) {
+  update(k: number, dt: number, seen: Seen) {
     for (const [i, m] of this.things.entries()) {
       const t = this.world.things[i]!
       this.draw(m, k, !t.gone, seen)
@@ -128,7 +130,7 @@ export class ThingsView {
     }
     for (const m of this.shards.values()) { this.draw(m, k, true, seen); if (m.kept !== m.still) this.stale = true }
   }
-  private draw(m: Mover, k: number, there: boolean, seen: (room: string) => boolean) {
+  private draw(m: Mover, k: number, there: boolean, seen: Seen) {
     if (!m.still) {
       this.at.lerpVectors(m.from, m.to, k); this.turn.slerpQuaternions(m.turnFrom, m.turnTo, k)
       this.matrix.makeRotationFromQuaternion(this.turn).setPosition(this.at)
@@ -136,7 +138,7 @@ export class ThingsView {
       m.room = roomAt(m.to.x, m.to.y, m.to.z)
       m.still = m.body.isSleeping() && m.from.equals(m.to)
     }
-    const shown = there && seen(m.room)
+    const shown = there && seen(m.room, m.to)
     if (shown === m.shown) return
     m.shown = shown
     for (const p of m.parts) p.batch.setVisibleAt(p.id, shown)

@@ -1,14 +1,18 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
-import type { Material, Object3D, Texture, WebGLProgramParametersWithUniforms } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
+import type { Material, Object3D, PerspectiveCamera, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { house, rad, solids } from '../sim/House.ts'
 import type { Solid } from '../sim/House.ts'
+import { shows, sight } from './Sight.ts'
+import type { Part } from './Sight.ts'
 import { MODELS, materialName, merge, meshes, shape } from './Models.ts'
 
 /** The baked light is stored halved, and three.js divides light by pi. */
 const BAKED = 2 * Math.PI
 /** Metres. Smaller blocks are more draw calls and fewer triangles. */
 const BLOCK = 2.4
+/** Bigger than any of the things. */
+const SMALL = new Vector3(1, 1, 1)
 const COLOURS: Record<string, string> = { wall: '#e9dcc4', floor: '#c08d58', furniture: '#a9906f', step: '#b98a56', rug: '#a3472e', cushion: '#c79a35', tile: '#d9d0be', stone: '#8d8a83', china: '#ece7db', metal: '#9fb3ac' }
 
 /** Where the cat is on the screen. Anything solid in front of it dissolves there. */
@@ -52,6 +56,9 @@ export class HouseView {
   private bare: boolean
   /** Seen only by the sun: it keeps the light out of everywhere but the windows. */
   private walls: Mesh
+  private view = new Matrix4()
+  private parts = new Map<string, Part>()
+  private small = new Box3()
 
   /** `bare` shows the solid shapes instead of the models. */
   constructor(gltf: GLTF, light: Map<string, Texture>, bare: boolean) {
@@ -90,6 +97,7 @@ export class HouseView {
       const missing = new Set(house.furniture.filter((f) => f.room === id && !known.has(f.id)).map((f) => f.id)), list = all.filter((s) => missing.has(s.id))
       if (list.length) { const mesh = new Mesh(boxes(list), plain); mesh.receiveShadow = true; group.add(mesh) }
     }
+    for (const { group } of this.rooms.values()) for (const mesh of group.children as Mesh[]) mesh.geometry.computeBoundingBox()
     // Plain boxes have no baked light, so they get a flat one.
     if (bare) { const mesh = new Mesh(boxes(all.filter((s) => s.part !== 'furniture' && s.part !== 'glass')), plain); mesh.receiveShadow = true; this.root.add(mesh, new HemisphereLight('#fff4e0', '#b08a62', 2.2)) }
     this.walls = new Mesh(boxes(all.filter((s) => s.part === 'wall' || s.part === 'floor')), new MeshBasicMaterial())
@@ -133,8 +141,26 @@ export class HouseView {
     this.walls.visible = false
     for (const [i, o] of all.entries()) o.visible = before[i]!
   }
-  /** Shows only the rooms you could see from here. */
-  look(...from: string[]) {
-    for (const room of this.rooms.values()) room.group.visible = this.bare || from.some((id) => this.rooms.get(id)!.sees.has(room.id))
+  /** Shows only the rooms you could see from anywhere in this one. */
+  look(from: string) {
+    for (const { id, group } of this.rooms.values()) {
+      group.visible = this.bare || this.rooms.get(from)!.sees.has(id)
+      for (const mesh of group.children) mesh.visible = true
+    }
+  }
+  /** Shows only what the camera could see: its own room, and as much of the others as shows through the doorways. */
+  see(camera: PerspectiveCamera) {
+    this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.parts = sight(camera.position, this.view)
+    for (const { id, group } of this.rooms.values()) {
+      const part = this.parts.get(id)
+      group.visible = this.bare || !!part
+      if (part && !this.bare) for (const mesh of group.children as Mesh[]) mesh.visible = shows(mesh.geometry.boundingBox!, this.view, part)
+    }
+  }
+  /** Whether something small at a point in a room could show. */
+  readonly seen = (room: string, at: Vector3) => {
+    const part = this.parts.get(room)
+    return this.bare || (!!part && shows(this.small.setFromCenterAndSize(at, SMALL), this.view, part))
   }
 }
