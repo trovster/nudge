@@ -247,6 +247,9 @@ export class Game {
     this.keep()
     this.light.capture(this.renderer, this.scene, this.house, [this.things.root, this.cat.root, this.effects.root, this.air.root])
     this.room = ''
+    // Get every material ready now, even what isn't showing yet, so that the first spill doesn't make it stutter.
+    this.scene.environment = this.light.in('hall')
+    this.renderer.compile(this.scene, this.chase.camera)
   }
   private keep() { this.house.casting(() => this.things.casting(() => this.light.keep(this.renderer, this.scene, [this.house.root, this.things.root]))) }
 
