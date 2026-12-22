@@ -24,7 +24,7 @@ def groom(o,part,detail,tail,lip):
     length=mix(length,7,leg)
     length=mix(length,22,fluffy)
     length=mix(length,2.55,np.maximum(R(z,45,21),R(y,-240,-258)))
-    length*=1-R(y,-231,-248)*R(abs(z-lip(x,y)),4,1.1)
+    length*=1-R(y,-231,-248)*R(abs(z-lip(x,y)),4,1.1)*R(a,19,9)
     length*=1-R(y,-259,-265)*R(a,10,6)*R(abs(z-240),8,3)
     length[part==1]=22
     length[part==2]=4
@@ -61,7 +61,7 @@ def paint(p,part,detail,along,lip):
     grey=(118,105,93)
     black=(34,30,30)
     white=(242,237,229)
-    buff=(216,179,133)
+    buff=(222,199,166)
     warm=.46+.23*S(.045*y+.08*x+.017*z)+.22*C(.067*z-.049*x)
     base=tint((101,98,97),(143,125,108),warm)
     belly=R(z,162,116)*R(a,58,28)*R(y,-140,-75)*R(y,164,111)
@@ -93,9 +93,9 @@ def paint(p,part,detail,along,lip):
     face=R(y,-174,-205)
     f=tint(grey,(154,133,111),.48+.24*S(.14*a+.081*z))
     f=tint(f,(207,187,153),R(a,27,48)*R(z,267,245))
-    f=tint(f,(100,69,51),R(a,15,6)*R(y,-226,-251))
+    f=tint(f,(122,98,78),R(a,13,5)*R(y,-226,-251))
     arch=z-257-.14*(a-20)
-    radius=np.hypot((a-21)/12,arch/8)
+    radius=np.hypot((a-21)/12,arch/10)
     f=tint(f,(219,202,180),R(radius,1.94,1.16)*R(y,-215,-237)*R(a,3,14))
     m=a-6-.23*(z-270)-1.5*S(z*.35)
     brow=np.maximum(line(m,2.25,1.6),line(a-21-.37*(z-279),2.8))
@@ -105,7 +105,7 @@ def paint(p,part,detail,along,lip):
     cheek=np.maximum(line(sweep,2.3,1.6),line(sweep+13+3*S(a*.17),3.1,2.9))
     cheek*=R(a,24,36)*R(z,224,242)*.75
     tear=line(a-10+.27*(257-z),1.7,1.25)*R(z,261,254)*R(z,241,249)*R(y,-232,-250)
-    f=tint(f,black,np.maximum.reduce([brow,cheek,tear,R(radius,1.33,1.034)*R(y,-220,-235)]))
+    f=tint(f,black,np.maximum.reduce([brow,cheek,tear,R(radius,1.17,1.0)*R(y,-220,-235)]))
     f=tint(f,(184,151,118),R(z,249,239)*R(y,-226,-249))
     blaze=R(z,237+2*S(a*.21)+.12*a,228+.07*a)
     blaze=np.maximum(blaze,R(z,243,235)*R(a,32,16)*R(y,-245,-259))
@@ -113,10 +113,10 @@ def paint(p,part,detail,along,lip):
     for i in range(3):
         dots=line(z-232-i*3-.13*a,.51,.65)*R(ring((a+i*1.7)/4),.34,.04)*R(a,6,12)*R(a,25,20)
         f=tint(f,(80,59,45),dots*R(y,-249,-259)*.72)
-    seam=line(z-lip(x,y),.84,.74)*R(-229-y-.021*x*x,0,6)*R(a,25,12)
+    seam=line(z-lip(x,y),.84,.74)*R(-229-y-.021*x*x,0,6)*R(a,17,8)
     inner=R(y,-259,-248)*R(y,-225,-236)*R(a,21,14)*R(abs(z-lip(x,y)),6,2)
     philtrum=line(x,.69,.61)*R(y,-257,-263)*R(z,224,229)*R(z,240,235)
-    f=tint(f,(36,17,17),np.maximum.reduce([seam,inner,philtrum]))
+    f=tint(f,(74,52,46),np.maximum.reduce([seam,inner,philtrum]))
     base=tint(base,f,face)
     # Tail, inner pinnae, lash line. Detail coordinates follow the lid during morphs.
     idx=part==1
@@ -132,7 +132,7 @@ def paint(p,part,detail,along,lip):
     base[idx]=ear
     idx=part==3
     depth=detail[idx,0]
-    base[idx]=tint((27,19,17),(170,148,118),R(depth,.054,.256))
+    base[idx]=tint((27,19,17),(148,124,98),R(depth,.03,.15))
     return base
 
 
