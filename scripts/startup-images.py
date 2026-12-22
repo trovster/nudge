@@ -20,7 +20,7 @@ for w, h, r in DEVICES:
     for orient, (cw, ch) in (('portrait', (w, h)), ('landscape', (h, w))):
         pw, ph = cw * r, ch * r
         img = Image.new('RGB', (pw, ph), BG)
-        lw = round(min(cw * 0.6, 360, ch * 0.8) * r)  # css: width: min(60vw, 360px, 80vh)
+        lw = round(min(cw * 0.7, 400, ch * 0.8) * r)  # css: width: min(70vw, 400px, 80vh)
         lh = round(lw * logo.height / logo.width)
         lg = logo.resize((lw, lh), Image.LANCZOS)
         img.paste(lg, ((pw - lw) // 2, (ph - lh) // 2), lg)

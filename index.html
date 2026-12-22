@@ -9,15 +9,22 @@
     <meta name="apple-mobile-web-app-title" content="Nudge" />
     <meta name="application-name" content="Nudge" />
     <meta name="theme-color" content="#f0d9b8" />
-    <meta name="description" content="Wander a cosy house as a tabby cat, and nudge things off the shelves." />
+    <meta name="description" content="A cosy physics sandbox: you're a tabby cat with a whole house to wander, and plenty to push off the shelves." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Nudge" />
     <meta property="og:title" content="Nudge" />
-    <meta property="og:description" content="Wander a cosy house as a tabby cat, and nudge things off the shelves." />
+    <meta property="og:description" content="A cosy physics sandbox: you're a tabby cat with a whole house to wander, and plenty to push off the shelves." />
     <meta property="og:url" content="__SITE_URL__" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="__SITE_URL__assets/img/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Nudge. A tabby cat with white socks, tipping a mug off a kitchen counter in the late sun." />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Nudge" />
-    <meta name="twitter:description" content="Wander a cosy house as a tabby cat, and nudge things off the shelves." />
+    <meta name="twitter:description" content="A cosy physics sandbox: you're a tabby cat with a whole house to wander, and plenty to push off the shelves." />
+    <meta name="twitter:image" content="__SITE_URL__assets/img/og-image.jpg" />
+    <meta name="twitter:image:alt" content="Nudge. A tabby cat with white socks, tipping a mug off a kitchen counter in the late sun." />
     <link rel="canonical" href="__SITE_URL__" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%assets/ui/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%assets/ui/apple-touch-icon.png" />
@@ -58,11 +65,11 @@
       html { background: #f0d9b8; }
       #splash { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 24px; background: #f0d9b8; color: #3b2a22; font: 600 18px/1.4 system-ui, sans-serif; text-align: center; transition: opacity 0.4s, visibility 0.4s; }
       #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
-      #splash progress { position: absolute; left: 50%; top: calc(50% + min(60vw, 360px, 80vh) * 0.12 + 34px); translate: -50%; width: 120px; height: 5px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; -webkit-appearance: none; background: #dcbf95; }
+      #splash progress { position: absolute; left: 50%; top: calc(50% + min(70vw, 400px, 80vh) * 0.1875 + 26px); translate: -50%; width: 120px; height: 5px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; -webkit-appearance: none; background: #dcbf95; }
       #splash progress::-webkit-progress-bar { background: none; }
       #splash progress::-webkit-progress-value { background: #a2601f; }
       #splash progress::-moz-progress-bar { background: #a2601f; }
-      #splash img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(60vw, 360px, 80vh); height: auto; }
+      #splash img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(70vw, 400px, 80vh); height: auto; }
     </style>
     <title>Nudge</title>
   </head>
@@ -82,7 +89,7 @@
       </svg>
 
       <main id="title">
-        <h1><img class="logo" src="%BASE_URL%assets/ui/logo.webp" width="960" height="232" alt="Nudge" /></h1>
+        <h1><img class="logo" src="%BASE_URL%assets/ui/logo.webp" width="1200" height="450" alt="Nudge" /></h1>
         <button id="start" type="button">Play</button>
       </main>
 
@@ -136,7 +143,7 @@
         </div>
       </section>
 
-      <div id="splash" role="status"><img src="%BASE_URL%assets/ui/logo.webp" width="960" height="232" alt="Nudge" /><progress max="1" value="0" aria-label="Loading"></progress></div>
+      <div id="splash" role="status"><img src="%BASE_URL%assets/ui/logo.webp" width="1200" height="450" alt="Nudge" /><progress max="1" value="0" aria-label="Loading"></progress></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

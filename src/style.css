@@ -45,8 +45,8 @@ svg { display: block; }
 
 /* Title: the logo starts exactly where the splash has it, then drifts up to show the house. */
 #title { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.6s, visibility 0.6s; }
-#title::before { content: ''; position: absolute; inset: 0; background: radial-gradient(min(80vw, 460px) 130px at 50% max(21%, calc(var(--top) + 76px)), rgb(248 232 204 / 0.88), rgb(248 232 204 / 0.6) 55%, transparent); opacity: 0; transition: opacity 1.2s 0.2s; }
-.logo { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(60vw, 360px, 80vh); height: auto; transition: top 1.2s cubic-bezier(0.5, 0, 0.2, 1) 0.2s; }
+#title::before { content: ''; position: absolute; inset: 0; background: radial-gradient(min(80vw, 460px) min(130px, 27vh) at 50% max(21%, calc(var(--top) + 76px)), rgb(248 232 204 / 0.88), rgb(248 232 204 / 0.6) 55%, transparent); opacity: 0; transition: opacity 1.2s 0.2s; }
+.logo { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(70vw, 400px, 80vh); height: auto; transition: top 1.2s cubic-bezier(0.5, 0, 0.2, 1) 0.2s; }
 #start { position: absolute; left: 50%; bottom: calc(max(7%, 26px) + var(--bottom)); translate: -50% 0; pointer-events: auto; min-width: 190px; min-height: 64px; padding: 8px 40px 10px; border-radius: 40px; font-size: 25px; font-weight: 700; font-variation-settings: 'SOFT' 100, 'WONK' 1; opacity: 0; }
 #start:active { translate: -50% 2px; }
 #app:not(:has(#splash:not(.done))) {
