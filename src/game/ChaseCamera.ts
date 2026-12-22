@@ -31,6 +31,7 @@ export class ChaseCamera {
   private fell = new Vector3()
   private watch = 0
   private drop = 0
+  private rise = 0
   private world: World
 
   constructor(world: World) { this.world = world }
@@ -81,9 +82,12 @@ export class ChaseCamera {
     while (free > 0.2 && this.world.inside({ x: tx + (x - tx) * free, y: ty + (y - ty) * free, z: tz + (z - tz) * free }, 0.07)) free -= 0.06
     this.near = free < this.near || first ? free : this.near + (free - this.near) * ease(2.2, dt)
     camera.position.set(tx + (x - tx) * this.near, ty + (y - ty) * this.near, tz + (z - tz) * this.near)
-    // Squeezed against a wall, look over the cat instead of at its back.
-    const tight = 1 - smoothstep(this.near, 0.3, 0.75)
-    camera.position.y += tight * 0.14
+    // Squeezed against a wall, rise and look down on the cat instead of at its back.
+    const tight = 1 - smoothstep(this.near, 0.3, 0.75), { x: px, y: py, z: pz } = camera.position
+    let room = 0.5 * this.world.clear({ x: px, y: py, z: pz }, { x: px, y: py + 0.5, z: pz }, 0.07)
+    while (room > 0 && this.world.inside({ x: px, y: py + room, z: pz }, 0.07)) room -= 0.06
+    this.rise += (Math.min(tight * 0.5, Math.max(0, room)) - this.rise) * (first ? 1 : ease(5, dt))
+    camera.position.y += this.rise
     const ahead = shot === 'play' ? 0.25 : 0
     camera.lookAt(this.aim.set(tx + Math.sin(this.yaw) * ahead, ty + 0.02 - this.lift * 0.12 + (shot === 'title' ? 0.02 : 0), tz + Math.cos(this.yaw) * ahead).lerp(this.fell, this.drop))
     camera.fov = 50 + narrow * 14 + tight * 12
