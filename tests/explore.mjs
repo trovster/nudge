@@ -1,9 +1,9 @@
 /**
  * Everywhere the cat can get to from a spot, using nothing but its own walking and jumping rules, on a grid.
  * `within` keeps it to a box, [west, north, east, south, bottom, top], to save time, and it stops
- * as soon as it has reached every point in `until`. `reached(x, y, z)` tells whether it could stand within 20 cm of a point.
+ * as soon as it has reached every point in `until`, or `enough` places. `reached(x, y, z)` tells whether it could stand within 20 cm of a point.
  */
-export function explore(world, from, { grid = 0.2, headings = 8, within = [-5, -4, 5, 4, -1, 9], until = undefined } = {}) {
+export function explore(world, from, { grid = 0.2, headings = 8, within = [-5, -4, 5, 4, -1, 9], until = undefined, enough = Infinity } = {}) {
   const { cat } = world, seen = new Map(), queue = [], came = new Map()
   const key = (x, y, z) => `${Math.round(x / grid)},${Math.round(z / grid)},${Math.round(y / 0.06)}`
   const left = until && [...until], near = (p, [x, y, z]) => Math.abs(p.y - y) < 0.06 && Math.hypot(p.x - x, p.z - z) < 0.2
@@ -16,7 +16,7 @@ export function explore(world, from, { grid = 0.2, headings = 8, within = [-5, -
     if (left) for (let i = left.length; i--;) if (near(p, left[i])) left.splice(i, 1)
   }
   add(from, null, 'start')
-  while (queue.length && !(left && !left.length)) {
+  while (queue.length && seen.size < enough && !(left && !left.length)) {
     const p = queue.shift(), k = key(p.x, p.y, p.z)
     for (let i = 0; i < 8; i++) {
       const h = i * Math.PI / 4, far = grid * (i % 2 ? Math.SQRT2 : 1)

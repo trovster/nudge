@@ -1,5 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat'
 import type { Collider, RigidBody } from '@dimforge/rapier3d-deterministic-compat'
+import { wayToBed } from './Bed.ts'
+import type { Leg } from './Bed.ts'
 import { CAT, FURNITURE, PANE, RAMP, SHARD, STEP, THING, WALL, group, only } from './Groups.ts'
 import type { Point, Surface } from './Happening.ts'
 import { house, rad } from './House.ts'
@@ -18,6 +20,8 @@ export const UP = 0.8, ACROSS = 1.2, DOWN = 2.3
 /** A drop deeper than this stops the cat, and anything lower than STRIDE is just stepped over. */
 export const EDGE = 0.3, STRIDE = 0.12
 export const WALK = 0.55, TROT = 1.5
+/** Seconds of pushing on at an edge before it jumps down. */
+export const LEAN = 0.6
 /** Half of its body length, the size of its body, and how high its middle is. */
 const REACH = 0.14, GIRTH = 0.07, HEIGHT = 0.19
 export const TIMES = { ready: 0.26, light: 0.32, heavy: 0.55, paw: 0.5, tap: 0.17, curl: 2.4, wake: 2.4 }
@@ -42,6 +46,7 @@ export class Cat {
   want = { x: 0, z: 0 }
   /** At an edge and leaning over it. */
   peering = false
+  private leaning = 0
   /** How far it is turning, in radians a second. */
   turning = 0
   landing: Landing | undefined
@@ -60,7 +65,9 @@ export class Cat {
   private ticks = 0
   private ball = new RAPIER.Ball(GIRTH)
   private tapped = false
-  private rest: { x: number; y: number; z: number; heading: number } | undefined
+  /** Off to bed by itself: each step it says which way to go. */
+  private bedtime: Generator<{ x: number; z: number }, void> | undefined
+  private rest: Point | undefined
 
   constructor(world: World) {
     this.world = world
@@ -77,7 +84,7 @@ export class Cat {
   private set(mode: Mode) { this.mode = mode; this.t = 0 }
 
   /** Puts the cat somewhere, for tests and shortcuts. */
-  place(x: number, y: number, z: number, heading = this.heading) { this.x = x; this.y = y; this.z = z; this.heading = heading; this.speed = 0; this.set('walk') }
+  place(x: number, y: number, z: number, heading = this.heading) { this.x = x; this.y = y; this.z = z; this.heading = heading; this.speed = 0; this.bedtime = undefined; this.set('walk') }
 
   // Where it can stand
 
@@ -137,9 +144,9 @@ export class Cat {
 
   // Jumping
 
-  /** Finds the best place to land in front of the cat, by testing the real surfaces there. */
-  findLanding(heading = this.heading): Landing | undefined {
-    const { x, y, z } = this, options: (Landing & { score: number; stair: boolean })[] = []
+  /** Finds the best place to land in front of the cat, by testing the real surfaces there. `down` only looks below. */
+  findLanding(heading = this.heading, down = false, from: Point = this): Landing | undefined {
+    const { x, y, z } = from, options: (Landing & { score: number; stair: boolean })[] = []
     // Look down from as high as it can jump, or from the ceiling.
     const high = Math.min(y + UP + 0.02, house.floors[y > house.floors[1]! - 0.3 ? 1 : 0]! + house.ceiling - 0.01)
     for (const turn of TURNS) {
@@ -158,7 +165,7 @@ export class Cat {
         for (const top of tops) {
           const rise = top - y
           if (top < stair - 1e-4) continue // Under the stairs.
-          if (Math.abs(rise) < STRIDE + 0.02 && !gap) continue
+          if (down ? rise > -EDGE : Math.abs(rise) < STRIDE + 0.02 && !gap) continue
           // Prefer what is straight ahead, near and high. Only go down if there's nothing else.
           const score = Math.abs(turn) * 0.9 + Math.abs(far - 0.5) * 0.7 - Math.max(0, rise) * 0.35 + (rise < -STRIDE ? 0.8 - rise * 0.1 : 0)
           options.push({ x: px, y: top, z: pz, heading: h, lift: 0, score, stair: top === stair })
@@ -172,7 +179,9 @@ export class Cat {
       if (++tries > 20) return undefined
       const facing = !o.stair ? this.settle(o.x, o.y, o.z, o.heading) : this.fits(o.x, o.y, o.z, o.heading) ? o.heading : undefined
       if (facing === undefined) continue
-      for (const lift of [0, 0.22, 0.45]) if (Math.max(0, o.y - y) + lift <= UP + 0.01 && this.reachable(o, lift)) return { x: o.x, y: o.y, z: o.z, heading: facing, lift }
+      const can = (lift: number) => Math.max(0, o.y - y) + lift <= UP + 0.01 && this.reachable(o, lift, from), least = [0, 0.22, 0.45].find(can)
+      // A little higher than it needs, if there's room: up, then over. That mustn't get it anywhere new.
+      if (least !== undefined) return { x: o.x, y: o.y, z: o.z, heading: facing, lift: !least && can(0.06) ? 0.06 : least }
     }
     return undefined
   }
@@ -187,14 +196,14 @@ export class Cat {
   private roomy({ x, y, z }: Point) {
     return [[0.075, 0], [-0.075, 0], [0, 0.075], [0, -0.075]].every(([a, b]) => { const g = this.ground(x + a!, z + b!, y, 0.03, 0.03); return g && Math.abs(g.y - y) < 0.025 && this.solidTop(g.collider) })
   }
-  private arc(to: Point, lift = 0) {
-    const { x, y, z } = this, high = Math.max(y, to.y) + (to.y < y - STRIDE ? 0.03 : 0.07) + Math.hypot(to.x - x, to.z - z) * 0.06 + lift
+  private arc(to: Point, lift = 0, from: Point = this) {
+    const { x, y, z } = from, high = Math.max(y, to.y) + (to.y < y - STRIDE ? 0.03 : 0.07) + Math.hypot(to.x - x, to.z - z) * 0.06 + lift
     const rise = Math.sqrt(2 * FALL * (high - y))
     return { rise, time: rise / FALL + Math.sqrt(2 * (high - to.y) / FALL) }
   }
   /** Is the way there clear? Tests the arc, not a straight line. */
-  private reachable(to: Point, lift = 0) {
-    const { x, y, z } = this, { rise, time } = this.arc(to, lift)
+  private reachable(to: Point, lift = 0, from: Point = this) {
+    const { x, y, z } = from, { rise, time } = this.arc(to, lift, from)
     for (let i = 1; i < 10; i++) {
       const k = i / 10, t = k * time, at = { x: x + (to.x - x) * k, y: y + rise * t - FALL * t * t / 2 + 0.1, z: z + (to.z - z) * k }
       if (this.world.physics.intersectionWithShape(at, UPRIGHT, this.ball, undefined, only(SOLID | RAMP), undefined, this.body, (c) => this.stops(c))) return false
@@ -203,23 +212,24 @@ export class Cat {
   }
 
   jump() {
-    if (this.nap()) return
+    this.bedtime = undefined
+    if (this.rouse()) return
     if (this.mode !== 'walk' && this.mode !== 'recover' && this.mode !== 'eat') return
-    const to = this.findLanding()
-    this.launch(to ?? this.hop(), to?.heading ?? this.heading, to?.lift)
+    this.launch(this.findLanding() ?? this.hop())
   }
-  /** Nowhere to land: a small jump forward, or on the spot. */
-  private hop(): Point {
-    for (const far of [0.45, 0.25, 0]) {
-      const x = this.x + Math.sin(this.heading) * far, z = this.z + Math.cos(this.heading) * far, g = this.ground(x, z, this.y)
-      if (g && this.fits(x, g.y, z, this.heading) && this.reachable({ x, y: g.y, z })) return { x, y: g.y, z }
+  /** Nowhere to land: a jump straight up and a little forward, as high as there's room for. */
+  private hop(): Landing {
+    const { heading } = this
+    for (const lift of [0.26, 0.12, 0]) for (const far of [0.3, 0.15, 0]) {
+      const x = this.x + Math.sin(heading) * far, z = this.z + Math.cos(heading) * far, g = this.ground(x, z, this.y)
+      if (g && this.fits(x, g.y, z, heading) && this.reachable({ x, y: g.y, z }, lift)) return { x, y: g.y, z, heading, lift }
     }
-    return { x: this.x, y: this.y, z: this.z }
+    return { x: this.x, y: this.y, z: this.z, heading, lift: 0 }
   }
-  private launch(to: Point, heading: number, lift = 0) {
-    const down = to.y < this.y - STRIDE, { rise, time } = this.arc(to, lift)
+  private launch(to: Landing) {
+    const { heading, lift } = to, down = to.y < this.y - STRIDE, { rise, time } = this.arc(to, lift)
     this.leap = { from: { x: this.x, y: this.y, z: this.z }, to: { x: to.x, y: to.y, z: to.z }, turn: this.heading, heading, time, rise, down, heavy: to.y < this.y - 0.4 }
-    this.speed = 0; this.landing = undefined
+    this.speed = 0; this.leaning = 0; this.landing = undefined
     this.set('ready')
   }
 
@@ -227,7 +237,8 @@ export class Cat {
 
   /** Nudge, eat or curl up, whichever fits. */
   paw() {
-    if (this.nap() || (this.mode !== 'walk' && this.mode !== 'recover')) return
+    this.bedtime = undefined
+    if (this.mode !== 'walk' && this.mode !== 'recover') return
     this.look()
     if (this.does === 'eat') { this.set('eat'); return }
     if (this.does === 'curl') { this.set('curl'); return }
@@ -242,16 +253,52 @@ export class Cat {
     this.set('paw')
   }
   meow() {
-    if (this.nap() || this.meowing > 0) return
+    this.bedtime = undefined
+    if (this.napping || this.meowing > 0) return
     this.meowing = 1
     this.world.tell({ type: 'meow' })
     const { bowl } = this.world
     if (Math.hypot(bowl.x - this.x, bowl.z - this.z) < 1.6 && Math.abs(bowl.y - this.y) < 0.5) this.world.fill()
   }
-  /** If it's asleep, wakes it instead of doing anything else. */
-  private nap() {
-    if (this.mode === 'sleep' || (this.mode === 'curl' && this.t > 0.3)) { if (this.mode === 'sleep') { this.set('wake'); this.world.tell({ type: 'wake' }) } return true }
-    return this.mode === 'wake'
+  private get napping() { return this.mode === 'sleep' || this.mode === 'wake' || (this.mode === 'curl' && this.t > 0.3) }
+  /** Wakes it if it's asleep. Only walking, jumping and a touch do. Says whether it was napping. */
+  rouse() {
+    const { napping } = this
+    if (this.mode === 'sleep') { this.set('wake'); this.world.tell({ type: 'wake' }) }
+    return napping
+  }
+  /** Nobody has asked it for anything for a while: it finds the nearest place to sleep, and goes there. Whatever you ask next stops it. */
+  doze() { if (this.mode === 'walk') this.bedtime ??= this.toBed() }
+  get dozing() { return !!this.bedtime }
+  private *toBed(): Generator<{ x: number; z: number }, void> {
+    const stay = { x: 0, z: 0 }
+    // If something is in the way after all, it thinks again from where it has got to.
+    for (let tries = 0, there = false; tries < 4 && !there; tries++) {
+      const search = wayToBed(this)
+      let found = search.next()
+      for (let i = 1; !found.done; i++) { if (i % 3 === 0) yield stay; found = search.next() }
+      if (!found.value) break
+      there = yield* this.follow(found.value)
+      while (this.busy) yield stay
+    }
+    // With no way through, it sleeps where it is. That tidies the house, so the way is clear next time.
+    this.rest = this.bedHere()
+    this.set('curl')
+  }
+  /** Walks and jumps along a way it has worked out. Says whether it got there. */
+  private *follow(way: Leg[]): Generator<{ x: number; z: number }, boolean> {
+    const far = (to: Point) => Math.hypot(to.x - this.x, to.z - this.z), bearing = (to: Point) => Math.atan2(to.x - this.x, to.z - this.z)
+    const towards = (to: Point, push: number) => ({ x: Math.sin(bearing(to)) * push, z: Math.cos(bearing(to)) * push })
+    for (const to of way) {
+      if (to.jump) {
+        for (let left = 2; Math.abs(turnTo(this.heading, bearing(to))) > 0.3; left -= STEP) { if (left < 0) return false; yield towards(to, 0.06) }
+        if (this.busy || !this.reachable(to.jump, to.jump.lift)) return false
+        this.launch(to.jump)
+        do yield { x: 0, z: 0 }; while (this.busy)
+      } else for (let left = far(to) / WALK * 1.5 + 1; far(to) > 0.1; left -= STEP) { if (left < 0) return false; yield towards(to, 0.6) }
+      if (Math.abs(this.y - to.y) > 0.15) return false
+    }
+    return true
   }
   /** The nearest point of a thing to the cat's chest. */
   private contact(t: Thing): Point {
@@ -278,13 +325,17 @@ export class Cat {
     if (world.food > 0.05 && Math.abs(bowl.y - this.y) < 0.2 && far < 0.5 && (bx * fx + bz * fz) / (far || 1) > 0.3) this.does = 'eat'
     else if (this.target) this.does = 'nudge'
     else {
-      let near = 0.36
-      for (const r of house.rests) {
-        const away = Math.hypot(r.at[0] - this.x, r.at[2] - this.z)
-        if (away < near && Math.abs(r.at[1] - this.y) < 0.1) { near = away; this.rest = { x: r.at[0], y: r.at[1], z: r.at[2], heading: this.heading } }
-      }
+      this.rest = this.bedHere()
       this.does = this.rest ? 'curl' : 'none'
     }
+  }
+  private bedHere() {
+    let near = 0.36, bed: Point | undefined
+    for (const { at: [x, y, z] } of house.rests) {
+      const away = Math.hypot(x - this.x, z - this.z)
+      if (away < near && Math.abs(y - this.y) < 0.1) { near = away; bed = { x, y, z } }
+    }
+    return bed
   }
   private walled(p: Point) {
     const from = { x: this.x, y: this.y + 0.2, z: this.z }, d = { x: p.x - from.x, y: p.y - from.y, z: p.z - from.z }
@@ -294,11 +345,14 @@ export class Cat {
   step() {
     this.t += STEP; this.ticks++
     this.meowing = Math.max(0, this.meowing - STEP)
-    const push = Math.min(1, Math.hypot(this.want.x, this.want.z)), before = this.heading
+    if (Math.hypot(this.want.x, this.want.z) > 0.05) this.bedtime = undefined
+    const next = this.bedtime?.next()
+    if (next?.done) this.bedtime = undefined
+    const want = next?.value ?? this.want, push = Math.min(1, Math.hypot(want.x, want.z)), before = this.heading
     this.still = push > 0.05 || this.busy || this.meowing > 0 ? 0 : this.still + STEP
     this.peering = false
     switch (this.mode) {
-      case 'walk': this.walk(push); break
+      case 'walk': this.walk(push, want); break
       case 'recover':
         // You can walk out of a landing once the weight is off it.
         if (this.t > (this.leap.heavy ? TIMES.heavy : TIMES.light) || (push > 0.3 && this.t > (this.leap.heavy ? 0.34 : 0.16))) this.set('walk')
@@ -310,10 +364,10 @@ export class Cat {
       case 'paw': this.strike(); this.stand(); break
       case 'eat': this.eat(push); this.stand(); break
       case 'curl': this.curlUp(); break
-      case 'sleep': if (push > 0.3) this.nap(); break
+      case 'sleep': if (push > 0.3) this.rouse(); break
       case 'wake': if (this.t >= TIMES.wake || (push > 0.3 && this.t > 1.9)) this.set('walk'); break
     }
-    if (this.mode === 'walk') {
+    if (this.mode === 'walk' && !this.bedtime) {
       if (this.ticks % 4 === 0) this.landing = this.findLanding()
       if (this.ticks % 4 === 2) this.look()
     } else { this.landing = undefined; if (this.mode !== 'paw') this.target = undefined; this.does = this.mode === 'eat' ? 'eat' : this.mode === 'sleep' || this.mode === 'curl' ? 'curl' : 'none' }
@@ -323,10 +377,10 @@ export class Cat {
     this.body.setNextKinematicRotation({ x: 0, y: Math.sin(this.heading / 2), z: 0, w: Math.cos(this.heading / 2) })
   }
 
-  private walk(push: number) {
+  private walk(push: number, want: { x: number; z: number }) {
     let goal = 0
     if (push > 0.05) {
-      let to = Math.atan2(this.want.x, this.want.z)
+      let to = Math.atan2(want.x, want.z)
       const ahead = (h: number, far: number) => this.on(this.x + Math.sin(h) * far, this.z + Math.cos(h) * far, this.y)
       // On a shelf or a banister, follow it instead of stopping at its edge.
       if (!ahead(to, 0.2)) {
@@ -338,6 +392,13 @@ export class Cat {
       goal = (push < 0.6 ? push / 0.6 * WALK : WALK + (push - 0.6) / 0.4 * (TROT - WALK)) * clamp(Math.cos(off) * 1.3 - 0.3, 0, 1)
       const paws = 0.13 + this.speed * 0.07
       if (goal > 0 && (!ahead(this.heading, paws) || !ahead(this.heading, 0.1))) { goal = 0; this.speed = 0; this.peering = Math.abs(off) < 0.6 }
+    }
+    // Keep pushing, and it jumps down.
+    this.leaning = this.peering ? this.leaning + STEP : Math.max(0, this.leaning - 2 * STEP)
+    if (this.leaning > LEAN) {
+      const to = this.findLanding(this.heading, true)
+      if (to) return this.launch(to)
+      this.leaning = 0
     }
     this.speed += clamp(goal - this.speed, -7 * STEP, 3.2 * STEP)
     if (Math.abs(this.speed) < 1e-4) this.speed = 0

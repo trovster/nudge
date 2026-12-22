@@ -60,7 +60,8 @@ export class ChaseCamera {
       if (this.looked > PATIENCE && moving > 0.3) this.pitch -= this.pitch * ease(0.8, dt)
     } else {
       this.drift += dt
-      if (!calm) this.yaw += dt * (shot === 'nap' ? 0.05 : 0.035) * Math.min(1, this.drift / 3)
+      // Hold still where you've turned it to, for a while.
+      if (!calm && this.looked > PATIENCE) this.yaw += dt * (shot === 'nap' ? 0.05 : 0.035) * Math.min(1, this.drift / 3)
     }
 
     // Lean over when the cat does, and look down a little further from high up.

@@ -47,6 +47,8 @@ export class CatModel {
   private world: World
   private model: Object3D
   private bones = new Map<string, Object3D>()
+  /** How the clips alone left each bone. */
+  private plain = new Map<Object3D, Quaternion>()
   private faces: Mesh[] = []
   private mixer: AnimationMixer
   private actions = new Map<string, AnimationAction>()
@@ -68,6 +70,8 @@ export class CatModel {
   private rear = 0
   private time = 0
   private paws = LEGS.map(() => new Vector3())
+  /** Where its hind paws pushed off from. */
+  private pushed = [new Vector3(), new Vector3()]
 
   constructor(world: World, gltf: GLTF, layers: number) {
     this.world = world
@@ -83,7 +87,7 @@ export class CatModel {
       if (mesh.morphTargetDictionary) this.faces.push(mesh)
       if (mesh instanceof SkinnedMesh && materialName(mesh) === 'coat') coat = mesh
     }
-    this.model.traverse((o) => { if ('isBone' in o) this.bones.set(o.name, o) })
+    this.model.traverse((o) => { if ('isBone' in o) { this.bones.set(o.name, o); this.plain.set(o, o.quaternion.clone()) } })
     this.mixer = new AnimationMixer(this.model)
     for (const clip of gltf.animations) {
       const action = this.mixer.clipAction(clip).play()
@@ -120,6 +124,7 @@ export class CatModel {
     this.pose(k, dt)
     this.root.updateMatrixWorld(true)
     this.reach(dt)
+    this.spring(k)
     this.stairs()
     this.live(dt, eye)
     this.face(dt)
@@ -172,7 +177,10 @@ export class CatModel {
       all += action.weight
     }
     for (const action of this.actions.values()) action.weight /= all || 1
+    // The mixer only writes what has changed since the last frame. Take off what was added to the clips then, or it piles up.
+    for (const [bone, turn] of this.plain) bone.quaternion.copy(turn)
     this.mixer.update(0)
+    for (const [bone, turn] of this.plain) turn.copy(bone.quaternion)
   }
 
   // Bones
@@ -209,6 +217,28 @@ export class CatModel {
       this.leg(LEGS[2]!, hind[0]!); this.leg(LEGS[3]!, hind[1]!)
     }
     if (out > 0.01) { const i = cat.side === 'l' ? 0 : 1, goal = this.pawAt(i, v7); goal.lerp(v8.copy(cat.touch!), out * 0.9); this.leg(LEGS[i]!, goal) }
+  }
+  /**
+   * Jumps up front first. It rears up on its hind legs, they push off from where they stood and trail behind it, and then it levels
+   * out to land. The steeper the jump, the more upright it goes.
+   */
+  private spring(k: number) {
+    const { cat } = this.world, { leap: { from, to, rise, time, down }, mode } = cat, air = mode === 'air'
+    if (down || (!air && mode !== 'ready')) return
+    const t = cat.t + (k - 1) / 60, part = air ? clamp(t / time, 0, 1) : 0
+    const steep = Math.atan2(rise, Math.hypot(to.x - from.x, to.z - from.z) / time)
+    const up = air ? lerp(0.65, 1, smoothstep(part, 0, 0.12)) * (1 - smoothstep(part, 0.35, 0.85)) : 0.65 * smoothstep(t, TIMES.ready * 0.35, TIMES.ready)
+    if (!air) for (const i of [0, 1]) this.pawAt(i + 2, this.pushed[i]!)
+    const across = new Vector3(Math.cos(this.at.heading), 0, -Math.sin(this.at.heading)), tip = steep * 0.5 * up
+    this.turn(this.bones.get('pelvis')!, q2.setFromAxisAngle(across, -tip))
+    // It keeps its eyes on where it's going, not on the ceiling.
+    for (const name of ['neck_2', 'head']) this.turn(this.bones.get(name)!, q2.setFromAxisAngle(across, tip * 0.45))
+    const push = 1 - smoothstep(part, 0.2, 0.5)
+    if (push) for (const i of [0, 1]) {
+      const leg = LEGS[i + 2]!, [hip, knee, paw] = leg.map((name) => this.bones.get(name)!.getWorldPosition(new Vector3())) as [Vector3, Vector3, Vector3]
+      const far = v7.subVectors(this.pushed[i]!, hip).clampLength(0, hip.distanceTo(knee) + knee.distanceTo(paw)).add(hip)
+      this.leg(leg, paw.lerp(far, push))
+    }
   }
   /** The simulated cat walks up a ramp. Its paws find the real steps. */
   private stairs() {

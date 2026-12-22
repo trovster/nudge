@@ -157,7 +157,8 @@ def stairs(landing):
         return
     for i in range(n):
         top=(i+1)*rise; edge=z-i*d
-        box(trim,(m,top-rise,edge-.028),(w,rise-.028,.024))
+        # From behind the string, so that their faces don't share a plane.
+        box(trim,(m+.02,top-rise,edge-.028),(w-.04,rise-.028,.024))
         if i<n-1:
             box('oak',(m,top-.034,edge-d/2),(w,.034,d),.006)
             box('rug_rust',(m,top-.007,edge-d/2),(.59,.01,d),.003)
@@ -174,6 +175,8 @@ def stairs(landing):
     for i in range(n-1):
         t=(i+1)*rise-.035
         box(trim,(a+.022,0,z-(i+.5)*d),(.044,t,d),.003,omit=('bottom',))
+    # The last panel, on to the kitchen wall. Without it there's a dark gap that looks like the way to a cellar.
+    box(trim,(a+.022,0,-.295),(.044,H-.25,.31),.003,omit=('bottom',))
     grid(trim,[[(x,y,k) for x in (a,b)] for y,k in [(0,z),(H-rise-.04,-.14)]])
     with pose((.099,0,.2),-90):
         panel(trim,(0,.81,0),.62,1.53)

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import type { Texture } from 'three'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { turnTo } from '../sim/Cat.ts'
@@ -18,8 +18,10 @@ import { Sound, readMuted, saveMuted } from './Sound.ts'
 import { ThingsView } from './ThingsView.ts'
 
 type State = 'title' | 'playing' | 'asleep' | 'paused'
-/** Seconds before the corner buttons fade while you play. */
-const QUIET = 3
+/** Seconds before the corner buttons fade while you play, and before the cat takes itself off to bed. */
+const QUIET = 3, DOZE = 30
+/** Metres from the middle of the curled-up cat that count as touching it. */
+const CURLED = 0.2
 /** Megabytes to download before the first picture, for the loading bar. */
 const WEIGHT = { cat: 3, house: 14, things: 3.3, light: 0.35 }
 
@@ -86,7 +88,7 @@ export class Game {
     this.expose()
     for (const w of house.walls) for (const o of w.openings) if (o.kind === 'window') this.windows.push(w.axis === 'x' ? { x: o.at, y: house.floors[w.floor]! + 1, z: w.at } : { x: w.at, y: house.floors[w.floor]! + 1, z: o.at })
 
-    this.input = new Input(root, { jump: () => this.act('jump'), paw: () => this.act('paw'), meow: () => this.act('meow'), pause: () => this.pause(), mute: () => this.mute() })
+    this.input = new Input(root, { jump: () => this.act('jump'), paw: () => this.act('paw'), meow: () => this.act('meow'), pause: () => this.pause(), mute: () => this.mute(), tap: (x, y) => this.touch(x, y) })
     this.hints = new Hints(root.querySelector('#hint')!, world, () => root.classList.contains('touch'))
     this.cat.onStep = (surface, weight) => this.sound?.step(surface, weight)
     this.cat.posing = true
@@ -134,6 +136,7 @@ export class Game {
     if (this.state === 'title') { this.chase.reset(); this.cat.posing = false }
     this.show(this.world.cat.mode === 'sleep' ? 'asleep' : 'playing')
     this.quiet = 0
+    this.input.clear()
     ;(document.activeElement as HTMLElement | null)?.blur()
     try { this.sound ??= new Sound(this.muted); this.sound.setActive(true) } catch { /* Sound is optional. */ }
     this.stayAwake()
@@ -148,6 +151,27 @@ export class Game {
     this.root.querySelector<HTMLElement>('#resume')!.focus({ preventScroll: true })
   }
   private act(action: 'jump' | 'paw' | 'meow') { if (this.state === 'playing' || this.state === 'asleep') this.world.cat[action]() }
+  /** Touching the sleeping cat wakes it. Touching anywhere else doesn't. */
+  private touch(x: number, y: number) {
+    if (this.state !== 'asleep') return
+    const { at } = this.cat
+    if (this.ray(x, y).distanceToPoint(new Vector3(at.x, at.y + 0.08, at.z)) < CURLED) this.world.cat.rouse()
+  }
+  /** The line into the scene through a point on the screen. */
+  private ray(x: number, y: number) {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect(), caster = new Raycaster()
+    caster.setFromCamera(new Vector2((x - left) / width * 2 - 1, 1 - (y - top) / height * 2), this.chase.camera)
+    return caster.ray
+  }
+  /** Which way is forward: towards the mouse, or straight ahead if you aren't using one. */
+  private forward() {
+    const { mouse } = this.input, { at } = this.cat
+    if (!mouse) return this.chase.yaw
+    // Where it points to on the floor the cat is on. Above the horizon, that's far away.
+    const { origin, direction } = this.ray(mouse.x, mouse.y), far = direction.y < 0 ? Math.min(50, (at.y - origin.y) / direction.y) : 50
+    const x = origin.x + direction.x * far - at.x, z = origin.z + direction.z * far - at.z
+    return Math.hypot(x, z) < CURLED ? this.world.cat.heading : Math.atan2(x, z)
+  }
   private mute() { this.muted = !this.muted; saveMuted(this.muted); this.sound?.setMuted(this.muted); this.showMuted() }
   private showMuted() { this.root.querySelector('#mute')!.setAttribute('aria-pressed', String(this.muted)) }
   /** Without this an iPad dims while the cat sleeps. */
@@ -181,10 +205,8 @@ export class Game {
     this.last = now
     if (this.state === 'paused') return
     if (this.state !== 'title') this.pace(ms)
-    const { cat } = this.world, { move, held } = this.input, { yaw } = this.chase, live = this.state === 'playing' || this.state === 'asleep'
+    const { cat } = this.world, { move } = this.input, yaw = move.y > 0 ? this.forward() : this.chase.yaw, live = this.state === 'playing' || this.state === 'asleep'
     cat.want = live ? { x: Math.sin(yaw) * move.y - Math.cos(yaw) * move.x, z: Math.cos(yaw) * move.y + Math.sin(yaw) * move.x } : { x: 0, z: 0 }
-    // Anything you press wakes it.
-    if (live && held && cat.mode === 'sleep' && cat.t > 1) cat.jump()
     this.accumulator += dt
     while (this.accumulator >= STEP) {
       this.world.step(); this.things.step(); this.cat.step()
@@ -194,7 +216,8 @@ export class Game {
       const asleep = cat.mode === 'sleep' || (cat.mode === 'curl' && cat.t > 1.5)
       if (asleep !== (this.state === 'asleep')) this.show(asleep ? 'asleep' : 'playing')
       this.quiet += dt
-      this.root.classList.toggle('quiet', this.quiet > QUIET)
+      if (this.quiet > DOZE && cat.still > DOZE) { cat.doze(); this.quiet = QUIET }
+      this.root.classList.toggle('quiet', this.quiet >= QUIET)
       this.root.querySelector<HTMLElement>('#paw')!.dataset.does = cat.does
       this.root.querySelector<HTMLElement>('#jump')!.toggleAttribute('data-ready', !!cat.landing)
     }
@@ -212,7 +235,8 @@ export class Game {
     const { cat, things } = this.world, near = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - cat.x, (p.y - cat.y) * 1.5, p.z - cat.z) / 7)
     const pan = (p: Point) => { const off = turnTo(this.chase.yaw, Math.atan2(p.x - cat.x, p.z - cat.z)); return -Math.sin(off) * Math.min(1, Math.hypot(p.x - cat.x, p.z - cat.z)) * 0.8 }
     for (const event of this.world.take()) {
-      this.effects.hear(event); this.hints.hear(event.type)
+      this.effects.hear(event)
+      if (!cat.dozing) this.hints.hear(event.type) // It hasn't shown you anything new by doing it itself.
       const at = 'at' in event ? event.at : cat
       this.sound?.hear(event.type === 'spill' ? { ...event, size: event.size * 9 } : event, near(at), pan(at))
     }
@@ -281,7 +305,7 @@ class Hints {
   }
   private *useful(): Generator<[string, string, string]> {
     const { cat, food, bowl } = this.world
-    yield ['walk', 'Drag on the left to walk', 'WASD or the arrow keys to walk']
+    yield ['walk', 'Drag on the left to walk', 'Hold W to walk towards the mouse. A, S and D work too']
     if (Math.hypot(bowl.x - cat.x, bowl.z - cat.z) < 1.2 && Math.abs(bowl.y - cat.y) < 0.3 && food < 0.1) yield ['meow', 'An empty bowl. Try a meow', 'An empty bowl. Try a meow, with Q']
     if (cat.does === 'nudge') yield ['nudge', 'Press the paw to give it a nudge', 'E gives it a nudge']
     if (cat.does === 'eat') yield ['eat', 'Press the paw to eat', 'E to eat']

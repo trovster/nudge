@@ -1,12 +1,16 @@
-export interface Actions { jump(): void; paw(): void; meow(): void; pause(): void; mute(): void }
+export interface Actions { jump(): void; paw(): void; meow(): void; pause(): void; mute(): void; /** A quick touch or click on the scene, not a drag. */ tap(x: number, y: number): void }
 
-type Pointer = { stick: boolean; x: number; y: number }
+type Pointer = { stick: boolean; x: number; y: number; /** When it came down, and how far it has moved since. */ since: number; far: number }
 const WALK: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 }
 const KEYS = { Space: 'jump', KeyE: 'paw', KeyQ: 'meow', KeyP: 'pause', Escape: 'pause', KeyM: 'mute' } as const
 /** The thumb travels this far for full tilt, and this little counts as still. */
 const FULL = 56, DEAD = 8
+/** A touch shorter than this, in ms, that moves less than this, in pixels, is a tap. */
+const QUICK = 350, STILL = 10
+/** The mouse steers once it has moved this far, in pixels, so that nudging it on your way to the keyboard doesn't. */
+const MEANT = 60
 /** Held keys walk at SLOW, then break into a trot over RAMP ms. Shift stays at SLOW. */
 const SLOW = 0.55, RAMP = 600
 
@@ -16,10 +20,12 @@ export class Input {
   private shift = false
   private since = 0
   private pointers = new Map<number, Pointer>()
-  private pressed = new Set<number>()
   private tilt = { x: 0, y: 0 }
   private base = { x: 0, y: 0 }
   private look = { x: 0, y: 0 }
+  /** Where the mouse is, once you're using it to steer. */
+  mouse: { x: number; y: number } | undefined
+  private from: { x: number; y: number } | undefined
   private stick: HTMLElement
   private controller = new AbortController()
 
@@ -58,7 +64,7 @@ export class Input {
       e.preventDefault()
       const box = canvas.getBoundingClientRect()
       const stick = e.pointerType !== 'mouse' && e.clientX - box.left < box.width / 2 && ![...this.pointers.values()].some(p => p.stick)
-      this.pointers.set(e.pointerId, { stick, x: e.clientX, y: e.clientY })
+      this.pointers.set(e.pointerId, { stick, x: e.clientX, y: e.clientY, since: e.timeStamp, far: 0 })
       try { canvas.setPointerCapture(e.pointerId) } catch { /* the pointer has already gone */ }
       if (!stick) return
       this.base = { x: e.clientX, y: e.clientY }
@@ -68,6 +74,7 @@ export class Input {
     canvas.addEventListener('pointermove', e => {
       const p = this.pointers.get(e.pointerId)
       if (!p) return
+      p.far += Math.hypot(e.clientX - p.x, e.clientY - p.y)
       if (!p.stick) { this.look.x += e.clientX - p.x; this.look.y += e.clientY - p.y }
       p.x = e.clientX; p.y = e.clientY
       if (!p.stick) return
@@ -82,10 +89,19 @@ export class Input {
       this.draw(dx, dy)
     }, options)
 
+    addEventListener('pointermove', e => {
+      // Dragging turns the view, so meanwhile forward is straight ahead.
+      if (e.pointerType !== 'mouse' || e.buttons) { this.mouse = this.from = undefined; return }
+      const { clientX: x, clientY: y } = e
+      this.from ??= { x, y }
+      if (this.mouse || Math.hypot(x - this.from.x, y - this.from.y) > MEANT) this.mouse = { x, y }
+    }, options)
+
     const end = (e: PointerEvent) => {
-      this.pressed.delete(e.pointerId)
-      if (this.pointers.get(e.pointerId)?.stick) this.drop()
+      const p = this.pointers.get(e.pointerId)
+      if (p?.stick) this.drop()
       this.pointers.delete(e.pointerId)
+      if (p && e.type === 'pointerup' && p.far < STILL && e.timeStamp - p.since < QUICK) act.tap(e.clientX, e.clientY)
     }
     for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, end, { ...options, capture: true })
     root.addEventListener('lostpointercapture', end, options)
@@ -97,7 +113,6 @@ export class Input {
         if (e.button) return
         e.preventDefault()
         last = e.timeStamp
-        this.pressed.add(e.pointerId)
         act[name]()
       }, options)
       // Keyboards and screen readers only send a click, with no press count.
@@ -140,12 +155,11 @@ export class Input {
     this.look = { x: 0, y: 0 }
     return look
   }
-  /** True while anything is pressed or dragged. */
-  get held() { return this.keys.size + this.pointers.size + this.pressed.size > 0 }
   clear() {
-    this.keys.clear(); this.pointers.clear(); this.pressed.clear()
+    this.keys.clear(); this.pointers.clear()
     this.shift = false
     this.look = { x: 0, y: 0 }
+    this.mouse = this.from = undefined
     this.drop()
   }
   dispose() { this.controller.abort(); this.clear() }

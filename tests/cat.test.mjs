@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { modules } from './harness.mjs'
 
-const { server, result: [{ World }, { house }, { STEP }, { WALK, TROT }] } = await modules(['sim/World', 'sim/House', 'sim/Groups', 'sim/Cat'])
+const { server, result: [{ World }, { house, inHouse }, { STEP }, { LEAN, WALK, TROT }] } = await modules(['sim/World', 'sim/House', 'sim/Groups', 'sim/Cat'])
 after(() => server.close())
 const run = (world, seconds, each = () => {}) => { for (let i = 0; i < seconds / STEP; i++) { world.step(); if (each(i) === false) return } }
 
@@ -55,9 +55,28 @@ test('stops at an edge and peers over it', async () => {
   const world = await World.create(), { cat } = world
   cat.place(1.5, 0.92, -3.15, 0)
   cat.want = { x: 0, z: 1 }
-  let peered = false
-  run(world, 2, () => { peered ||= cat.peering; assert.ok(cat.y > 0.9, 'fell off the counter') })
-  assert.ok(peered)
+  let peered = 0
+  run(world, 3, () => { assert.ok(cat.y > 0.9, 'fell off the counter'); if (cat.peering) peered += STEP; return peered < LEAN * 0.8 })
+  assert.ok(peered, 'never peered')
+  cat.want = { x: 0, z: 0 }; run(world, 2)
+  assert.ok(cat.y > 0.9 && cat.mode === 'walk', 'went over without being pushed')
+})
+
+test('jumps down when you keep walking off the edge', async () => {
+  const world = await World.create(), { cat } = world
+  for (const id of ['counter_north', 'dining_table', 'kitchen_chair', 'sofa', 'coffee_table', 'living_seat', 'bed', 'trunk', 'desk', 'bath']) {
+    const f = house.furniture.find((p) => p.id === id), floor = house.floors[house.rooms.find((r) => r.id === f.room).floor]
+    const tops = house.models[f.model].solids.map(([x, y, z, , h]) => inHouse(id, x, y + h, z)).sort((a, b) => b.y - a.y), top = tops.find((p) => cat.standable(p.x, p.y, p.z) && p.y > floor + 0.3)
+    assert.ok(top, `nowhere to stand on the ${id}`)
+    const ways = [0, 1, 2, 3].filter((i) => {
+      const h = i * Math.PI / 2
+      cat.want = { x: 0, z: 0 }; cat.place(top.x, top.y, top.z, h); run(world, 0.1)
+      cat.want = { x: Math.sin(h), z: Math.cos(h) }
+      run(world, 7, () => cat.y > floor + 0.1 || cat.busy) // By way of a chair, perhaps.
+      return cat.y < floor + 0.1
+    })
+    assert.ok(ways.length, `stuck on the ${id}`)
+  }
 })
 
 test('jumps where it said it would', async () => {
@@ -108,6 +127,9 @@ test('curls up, tidies the house in its sleep, and wakes with a stretch', async 
   cat.paw(); run(world, 3); assert.equal(cat.mode, 'sleep')
   run(world, 12)
   assert.deepEqual(world.things.filter((t) => world.astray(t)).map((t) => t.name), []); assert.equal(world.shards.length, 0)
+  cat.paw(); cat.meow(); run(world, 0.5); assert.equal(cat.mode, 'sleep', 'only walking, jumping or a touch wakes it'); assert.equal(cat.meowing, 0)
   cat.want = { x: 0, z: 1 }; run(world, 0.1); assert.equal(cat.mode, 'wake')
   cat.want = { x: 0, z: 0 }; run(world, 3); assert.equal(cat.mode, 'walk')
+  cat.place(x, y, z, 0); run(world, 0.2); cat.paw(); run(world, 3); assert.equal(cat.mode, 'sleep')
+  cat.jump(); assert.equal(cat.mode, 'wake')
 })
