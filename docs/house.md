@@ -53,15 +53,16 @@ A lived-in British family house, late on a sunny autumn afternoon: warm, a littl
 
 ## Limits
 
-250,000 triangles and 150 draw calls in any view. `house.glb` at most 16 MB, all the baked light together at most 4 MB.
+Aim for 250,000 triangles and 150 draw calls in any view (`?stats` shows both). The game only draws what shows through the doorways and the stairwell from where the camera is (`src/game/Sight.ts`), so a room's cost is mostly its own. `house.glb` at most 16 MB, all the baked light together at most 4 MB.
 
 ## Rebuilding
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P scripts/house/build.py
-node scripts/compress.mjs house
 blender -b --factory-startup --python-exit-code 1 -P scripts/house/things.py
 node scripts/compress.mjs things
 ```
+
+`build.py` compresses the house itself. A full bake takes about 25 minutes; after `--`, `--room kitchen` builds one room, `--no-bake` keeps the old light and `--draft` bakes quickly and roughly.
 
 Working files go in `concepts/house/` and `concepts/things/`, which aren't committed.
