@@ -1,6 +1,143 @@
+@import '@fontsource-variable/fraunces/full.css';
+
+:root {
+  --cream: #f0d9b8;
+  --ink: #3b2a22;
+  --mustard: #d9a21b;
+  --olive: #626530;
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  font: 500 17px/1.4 'Fraunces Variable', Georgia, serif;
+  font-variation-settings: 'SOFT' 100, 'WONK' 0;
+  color: var(--ink);
+  background: var(--cream);
+}
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; height: 100dvh; margin: 0; overflow: hidden; }
 body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#app { position: fixed; inset: 0; overflow: hidden; }
+#app { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
 .standalone #app { position: absolute; height: var(--app-h, 100%); }
-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+h1, h2, p, dl, dd { margin: 0; }
+.sprite { position: absolute; width: 0; height: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Smooth cream pebbles. */
+button {
+  font: inherit; color: var(--ink); border: 0; padding: 0; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+  display: grid; place-items: center;
+  border-radius: 50% 50% 48% 52% / 52% 49% 51% 48%;
+  background: radial-gradient(120% 120% at 34% 20%, #fffaf0, #f8e8cc 45%, #e9cfa6);
+  box-shadow: inset 0 2px 2px rgb(255 255 255 / 0.9), inset 0 -4px 7px rgb(150 100 45 / 0.22), 0 2px 3px rgb(59 34 20 / 0.2), 0 8px 18px rgb(59 34 20 / 0.24);
+  transition: translate 0.09s, scale 0.09s, box-shadow 0.09s, opacity 0.3s, filter 0.15s;
+}
+button:hover { filter: brightness(1.035); }
+button:active {
+  translate: 0 2px; scale: 0.96;
+  background: radial-gradient(120% 120% at 50% 70%, #f6e4c4, #e3c595);
+  box-shadow: inset 0 3px 8px rgb(120 78 30 / 0.35), inset 0 -1px 2px rgb(255 255 255 / 0.6), 0 2px 5px rgb(59 34 20 / 0.2);
+}
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 7px #fff6e4; }
+svg { display: block; }
+
+/* Title: the logo starts exactly where the splash has it, then drifts up to show the house. */
+#title { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.6s, visibility 0.6s; }
+#title::before { content: ''; position: absolute; inset: 0; background: radial-gradient(min(80vw, 460px) 130px at 50% max(21%, calc(var(--top) + 76px)), rgb(248 232 204 / 0.88), rgb(248 232 204 / 0.6) 55%, transparent); opacity: 0; transition: opacity 1.2s 0.2s; }
+.logo { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(60vw, 360px, 80vh); height: auto; transition: top 1.2s cubic-bezier(0.5, 0, 0.2, 1) 0.2s; }
+#start { position: absolute; left: 50%; bottom: calc(max(7%, 26px) + var(--bottom)); translate: -50% 0; pointer-events: auto; min-width: 190px; min-height: 64px; padding: 8px 40px 10px; border-radius: 40px; font-size: 25px; font-weight: 700; font-variation-settings: 'SOFT' 100, 'WONK' 1; opacity: 0; }
+#start:active { translate: -50% 2px; }
+#app:not(:has(#splash:not(.done))) {
+  .logo { top: max(21%, calc(var(--top) + 76px)); }
+  #title::before, #start { opacity: 1; }
+}
+#app:not([data-state='title']) #title { opacity: 0; visibility: hidden; }
+#app:not([data-state='title']) #start { pointer-events: none; }
+
+#hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.8s, visibility 0.8s; }
+#hud button { pointer-events: auto; }
+#app:is([data-state='title'], [data-state='paused']) :is(#hud, .dock) { opacity: 0; visibility: hidden; }
+#app[data-state='asleep'] #hud { opacity: 0.16; transition-duration: 2.5s; }
+
+.top { position: absolute; top: calc(14px + var(--top)); right: calc(14px + var(--right)); display: flex; gap: 12px; transition: opacity 0.8s; }
+.top button { width: 50px; height: 50px; }
+.top svg { width: 26px; height: 26px; }
+.quiet .top:not(:has(:focus-visible)) { opacity: 0; }
+.quiet .top:not(:has(:focus-visible)) button { pointer-events: none; }
+.off, [aria-pressed='true'] .on { display: none; }
+[aria-pressed='true'] .off { display: block; }
+
+/* The paw is nearest the thumb; jump and meow sit on the arc round it. */
+.actions { display: none; position: absolute; right: calc(18px + var(--right)); bottom: calc(18px + var(--bottom)); width: 188px; height: 184px; }
+.touch .actions { display: block; }
+.actions button { position: absolute; }
+#paw { right: 0; bottom: 10px; width: 98px; height: 98px; }
+#jump { right: 112px; bottom: 0; width: 76px; height: 76px; }
+#meow { right: 18px; bottom: 122px; width: 62px; height: 62px; }
+#paw svg { width: 52px; height: 52px; }
+#jump svg { width: 44px; height: 44px; }
+#meow svg { width: 38px; height: 38px; }
+#paw > span { display: none; }
+#paw[data-does='nudge'] > .d-nudge, #paw[data-does='eat'] > .d-eat, #paw[data-does='curl'] > .d-curl, #paw[data-does='none'] > .d-none { display: block; }
+#paw[data-does='none'] { opacity: 0.55; }
+#paw[data-does='none']:is(:active, :focus-visible) { opacity: 0.85; }
+#jump[data-ready]:not([data-ready='false']) {
+  background: radial-gradient(120% 120% at 34% 20%, #fbdc83, #e7b535 45%, var(--mustard));
+  box-shadow: inset 0 2px 2px rgb(255 244 200 / 0.9), inset 0 -4px 7px rgb(120 80 0 / 0.25), 0 0 0 5px rgb(246 205 90 / 0.5), 0 8px 18px rgb(59 34 20 / 0.28);
+  animation: ready 1.8s ease-in-out infinite;
+}
+@keyframes ready { 50% { box-shadow: inset 0 2px 2px rgb(255 244 200 / 0.9), inset 0 -4px 7px rgb(120 80 0 / 0.25), 0 0 0 11px rgb(246 205 90 / 0.18), 0 8px 18px rgb(59 34 20 / 0.28); } }
+
+#stick { position: absolute; left: 0; top: 0; width: 112px; height: 112px; translate: -50% -50%; border-radius: 50%; background: rgb(255 246 228 / 0.22); border: 2px solid rgb(255 248 234 / 0.75); box-shadow: 0 0 0 1px rgb(59 34 20 / 0.18), inset 0 0 18px rgb(255 246 228 / 0.45), 0 4px 16px rgb(59 34 20 / 0.18); opacity: 0; transition: opacity 0.25s; }
+#stick[data-show] { opacity: 1; transition-duration: 0.05s; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: radial-gradient(120% 120% at 34% 20%, #fffaf0, #f6e4c4 50%, #e6c99c); box-shadow: inset 0 -3px 6px rgb(150 100 45 / 0.22), 0 4px 10px rgb(59 34 20 / 0.3); }
+
+/* One short line at the bottom, and the key caps under it on machines with a mouse. */
+.dock { position: absolute; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: calc(18px + var(--bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; pointer-events: none; transition: opacity 0.6s, visibility 0.6s; }
+#hint, .keys { background: rgb(250 236 212 / 0.92); box-shadow: 0 4px 14px rgb(59 34 20 / 0.18); border-radius: 26px; }
+#hint { max-width: 100%; padding: 8px 18px 9px; font-size: 17px; text-wrap: balance; opacity: 0; translate: 0 6px; transition: opacity 0.5s, translate 0.5s; }
+#hint[data-show] { opacity: 1; translate: none; }
+#hint:empty { display: none; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 8px 16px; font-size: 16px; }
+.keys .d-nudge, .keys .d-eat, .keys .d-curl { display: none; }
+#app:not(:has(#paw:is([data-does='eat'], [data-does='curl']))) .keys .d-nudge,
+#app:has(#paw[data-does='eat']) .keys .d-eat,
+#app:has(#paw[data-does='curl']) .keys .d-curl { display: inline; }
+#app:has(#jump[data-ready]:not([data-ready='false'])) .k-jump kbd { background: var(--mustard); border-color: var(--mustard); }
+.touch .keys { display: none; }
+@media (orientation: portrait) { .touch .dock { bottom: calc(218px + var(--bottom)); } }
+@media (orientation: landscape) { .touch .dock { left: calc(230px + var(--left)); right: calc(230px + var(--right)); } }
+[data-state='asleep'] .keys { visibility: hidden; }
+
+kbd { display: inline-block; min-width: 1.7em; padding: 0 0.4em; border: 1px solid rgb(59 42 34 / 0.3); border-bottom-width: 3px; border-radius: 7px; background: #fffaf0; font: inherit; font-size: 16px; text-align: center; }
+
+#paused { position: absolute; inset: 0; display: flex; padding: calc(16px + var(--top)) calc(16px + var(--right)) calc(16px + var(--bottom)) calc(16px + var(--left)); background: rgb(59 34 20 / 0.34); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); animation: fade 0.3s; }
+#app:not([data-state='paused']) #paused { display: none; }
+.card { margin: auto; width: min(100%, 420px); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 22px 26px 26px; border-radius: 34px; background: linear-gradient(#fcf1dc, #f3dfbf); box-shadow: inset 0 2px 2px #fff, 0 24px 60px rgb(59 34 20 / 0.4); text-align: center; }
+h2 { font-size: 36px; font-weight: 650; line-height: 1.2; font-variation-settings: 'SOFT' 100, 'WONK' 1; }
+.card dl { margin: 14px 0 20px; text-align: left; }
+.card dl div { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 40px; padding: 5px 2px; border-top: 1px solid rgb(59 42 34 / 0.14); }
+.card dt { color: #55571f; font-weight: 700; }
+.card dd { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; text-align: right; }
+.card dd svg { width: 30px; height: 30px; }
+.for-touch, .touch .for-keys { display: none; }
+.touch .for-touch { display: block; }
+#resume { margin: 0 auto; min-width: 200px; min-height: 56px; padding: 6px 30px 8px; border-radius: 32px; font-size: 21px; font-weight: 700; background: radial-gradient(120% 160% at 34% 10%, #fbdc83, #e7b535 45%, var(--mustard)); }
+@keyframes fade { from { opacity: 0; } }
+
+/* Phones on their side: the card goes wide and the controls into two columns. */
+@media (max-height: 500px) {
+  .card { width: min(100%, 660px); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 16px; padding: 16px 24px 18px; }
+  h2 { font-size: 30px; text-align: left; }
+  .card dl { grid-column: 1 / -1; grid-row: 2; margin: 10px 0 0; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .card .for-keys, .touch .card .for-touch { display: grid; }
+  .touch .card .for-keys { display: none; }
+  #resume { grid-column: 2; grid-row: 1; min-width: 160px; min-height: 50px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { transition-property: opacity, visibility !important; animation: none !important; }
+  button:active { scale: 1; }
+}

@@ -63,8 +63,75 @@
     <title>Nudge</title>
   </head>
   <body>
-    <div id="app">
-      <canvas role="img" aria-label="A ball rolling off a table"></canvas>
+    <div id="app" data-state="title">
+      <canvas role="img" aria-label="A tabby cat in a sunny house"></canvas>
+
+      <svg class="sprite" aria-hidden="true">
+        <symbol id="i-paw" viewBox="0 0 48 48"><g fill="currentColor"><ellipse cx="9.5" cy="21.5" rx="4.6" ry="5.8" transform="rotate(-24 9.5 21.5)"/><ellipse cx="18.4" cy="11.8" rx="4.8" ry="6.4" transform="rotate(-7 18.4 11.8)"/><ellipse cx="29.6" cy="11.8" rx="4.8" ry="6.4" transform="rotate(7 29.6 11.8)"/><ellipse cx="38.5" cy="21.5" rx="4.6" ry="5.8" transform="rotate(24 38.5 21.5)"/><path d="M24 21.5c6.2 0 12.8 8.4 12.8 14.200 0 4-3 6-6.4 6-2.6 0-4-1.400-6.400-1.400s-3.800 1.400-6.400 1.400c-3.400 0-6.4-2-6.4-6 0-5.8 6.600-14.2 12.8-14.2z"/></g></symbol>
+        <symbol id="i-eat" viewBox="0 0 48 48"><g fill="currentColor"><path d="M6 25h36c0 8-4 14-7.5 15.500h-21C10 39 6 33 6 25z"/><circle cx="16" cy="19.500" r="3.6"/><circle cx="24.500" cy="17" r="3.6"/><circle cx="32.500" cy="19.500" r="3.6"/><circle cx="24" cy="10" r="2.400"/></g></symbol>
+        <symbol id="i-curl" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M27 24c8-1 16 4 16 11 0 3.500-2.500 5-6 5H16"/><path d="M5 31V19l7 5q3-1 6 0l7-5v12c0 5.500-4.500 9-10 9S5 36.500 5 31z"/><path d="M9.500 31q2 2 4 0M16.500 31q2 2 4 0" stroke-width="2.200"/><path d="M28 40c-1-4 3-6.500 9-5"/><path d="M32 7h7l-7 8h7" stroke-width="2.600"/></g></symbol>
+        <symbol id="i-jump" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"><path d="M9 32C11 14 27 6 37 24"/><path d="M29.500 22.500L37.500 25l3-8"/><path d="M5 39h11M29 34h15"/></g></symbol>
+        <symbol id="i-meow" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M11 24V8l8.500 7.500q4.500-1 9 0L37 8v16c0 9.500-5.500 16-13 16s-13-6.500-13-16z"/><path d="M18 23v.500M30 23v.500" stroke-width="4.500"/><ellipse cx="24" cy="32" rx="4.200" ry="4.800" fill="currentColor" stroke="none"/><path d="M3 26l7 1.500M3.500 34.500L11 32M45 26l-7 1.500M44.500 34.500L37 32" stroke-width="2.200"/></g></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.500v11M15 6.500v11" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-on" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 3.800V5.700L7.500 9.500z" fill="currentColor" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"/></symbol>
+        <symbol id="i-off" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 3.800V5.700L7.500 9.500z" fill="currentColor" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/><path d="M15.500 9.500l5 5M20.500 9.500l-5 5" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"/></symbol>
+      </svg>
+
+      <main id="title">
+        <h1><img class="logo" src="%BASE_URL%assets/ui/logo.webp" width="960" height="232" alt="Nudge" /></h1>
+        <button id="start" type="button">Play</button>
+      </main>
+
+      <div id="hud">
+        <div id="stick" aria-hidden="true"><i></i></div>
+        <nav class="top" aria-label="Game">
+          <button id="mute" type="button" aria-pressed="false" aria-label="Mute"><svg class="on" aria-hidden="true"><use href="#i-on"/></svg><svg class="off" aria-hidden="true"><use href="#i-off"/></svg></button>
+          <button id="pause" type="button" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+        </nav>
+        <div class="actions" role="group" aria-label="Cat">
+          <button id="meow" type="button" aria-label="Meow"><svg aria-hidden="true"><use href="#i-meow"/></svg></button>
+          <button id="jump" type="button" aria-label="Jump"><svg aria-hidden="true"><use href="#i-jump"/></svg></button>
+          <button id="paw" type="button" data-does="none">
+            <span class="d-nudge"><svg aria-hidden="true"><use href="#i-paw"/></svg><span class="sr">Nudge</span></span>
+            <span class="d-eat"><svg aria-hidden="true"><use href="#i-eat"/></svg><span class="sr">Eat</span></span>
+            <span class="d-curl"><svg aria-hidden="true"><use href="#i-curl"/></svg><span class="sr">Curl up</span></span>
+            <span class="d-none"><svg aria-hidden="true"><use href="#i-paw"/></svg><span class="sr">Paw, nothing in reach</span></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock">
+        <p id="hint" role="status"></p>
+        <p class="keys" aria-label="Keys">
+          <span class="k-jump"><kbd>Space</kbd> jump</span>
+          <span><kbd>E</kbd> <span class="d-nudge d-none">nudge</span><span class="d-eat">eat</span><span class="d-curl">curl up</span></span>
+          <span><kbd>Q</kbd> meow</span>
+        </p>
+      </div>
+
+      <section id="paused" aria-labelledby="paused-title">
+        <div class="card">
+          <h2 id="paused-title">Paused</h2>
+          <dl class="for-touch">
+            <div><dt>Walk</dt><dd>Drag on the left</dd></div>
+            <div><dt>Look around</dt><dd>Drag on the right</dd></div>
+            <div><dt>Jump</dt><dd><svg aria-hidden="true"><use href="#i-jump"/></svg> button</dd></div>
+            <div><dt>Nudge, eat, nap</dt><dd><svg aria-hidden="true"><use href="#i-paw"/></svg> button</dd></div>
+            <div><dt>Meow</dt><dd><svg aria-hidden="true"><use href="#i-meow"/></svg> button</dd></div>
+          </dl>
+          <dl class="for-keys">
+            <div><dt>Walk, then trot</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dd></div>
+            <div><dt>Creep</dt><dd><kbd>Shift</kbd></dd></div>
+            <div><dt>Look around</dt><dd>Drag</dd></div>
+            <div><dt>Jump</dt><dd><kbd>Space</kbd></dd></div>
+            <div><dt>Nudge, eat, nap</dt><dd><kbd>E</kbd></dd></div>
+            <div><dt>Meow</dt><dd><kbd>Q</kbd></dd></div>
+            <div><dt>Pause, mute</dt><dd><kbd>P</kbd><kbd>M</kbd></dd></div>
+          </dl>
+          <button id="resume" type="button">Carry on</button>
+        </div>
+      </section>
+
       <div id="splash" role="status"><img src="%BASE_URL%assets/ui/logo.webp" width="960" height="232" alt="Nudge" /></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
