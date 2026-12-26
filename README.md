@@ -4,6 +4,10 @@
 
 A cosy physics sandbox: you're a tabby cat with a whole house to wander, and plenty to push off the shelves. There's no score, no list and no way to fail.
 
+[![Play Nudge](play-the-game.svg)](https://nudge.games.trovster.com)
+<br>
+[Find out more](https://games.trovster.com/nudge/)
+
 Every object is solid. A tap slides it a little; at an edge it teeters for a second, and one more tap sends it over. Glasses shatter on the kitchen tiles and survive the rug. Balls roll down the stairs. A chair is the way up to the counter, and a jar pushed off a shelf can clear the landing you needed. When you've made enough mess, curl up somewhere soft: while the cat sleeps, the house tidies itself.
 
 | | Touch | Keyboard and mouse |
